@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alma Estética — Turnos Online y Tienda</title>
+  <meta name="description" content="Reservá tu turno online en Alma Estética (Concepción, Tucumán). Head Spa Coreano, HIFU 25D, Morpheus 8, Vela Slim, Depilación Láser, Tienda y Gift Vouchers." />
+  <meta name="theme-color" content="#007C91" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./assets/logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="#inicio" class="brand" data-nav="inicio">
+        <img src="./assets/logo.jpg" alt="Logo Alma Estética" class="brand-logo" id="headerLogoImg" />
+        <div>
+          <div class="brand-title" id="headerBusinessName">Alma Estética</div>
+          <div class="brand-sub" id="headerSlogan">Salud y Bienestar</div>
+        </div>
+      </a>
+
+      <nav class="main-nav" aria-label="Navegación principal">
+        <button class="nav-btn active" data-nav="inicio">Inicio</button>
+        <button class="nav-btn" data-nav="aparatologia">Aparatología</button>
+        <button class="nav-btn" data-nav="turnos">Turnos Online</button>
+        <button class="nav-btn" data-nav="tienda">Tienda &amp; Vouchers</button>
+        <button class="nav-btn" data-nav="contacto">Ubicación</button>
+      </nav>
+
+      <div class="header-actions">
+        <button class="icon-pill" id="openCartBtn" aria-label="Abrir carrito">
+          <span>🛍️</span>
+          <span class="hide-sm">Carrito</span>
+          <span class="badge-count" id="cartBadge">0</span>
+        </button>
+        <a href="./admin.html" class="icon-pill" title="Panel de Administración">
+          <span class="cloud-dot local" id="cloudIndicator"></span>
+          <span>Admin</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Navigation Strip -->
+  <nav class="mobile-nav" aria-label="Navegación móvil">
+    <button class="nav-btn active" data-nav="inicio">Inicio</button>
+    <button class="nav-btn" data-nav="aparatologia">Equipos</button>
+    <button class="nav-btn" data-nav="turnos">Turnos</button>
+    <button class="nav-btn" data-nav="tienda">Tienda</button>
+    <button class="nav-btn" data-nav="contacto">Local</button>
+  </nav>
+
+  <!-- Toast Notifications -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- ===================== VISTA: INICIO ===================== -->
+  <main>
+    <section id="view-inicio" class="view-panel active">
+      <div class="hero">
+        <div class="container hero-grid">
+          <div>
+            <span class="eyebrow" id="heroBadge">🦋 Concepción, Tucumán · Head Spa Coreano &amp; Estética de Vanguardia</span>
+            <h1 id="heroTitle">Tu espacio de <em>salud, belleza</em> y bienestar</h1>
+            <p class="lead" id="heroSubtitle">
+              Tecnología estética de última generación en un ambiente cálido y armonioso. Reservá tus turnos online en segundos, descubrí cómo funciona cada uno de nuestros equipos y llevá el cuidado profesional a tu casa.
+            </p>
+            <div class="hero-cta">
+              <button class="btn btn-primary" data-nav="turnos">📅 Reservar Turno Online</button>
+              <button class="btn btn-aqua-soft" data-nav="aparatologia">✨ Conocé los Equipos</button>
+              <button class="btn btn-outline" data-nav="tienda">🛍️ Tienda y Vouchers</button>
+            </div>
+            <div class="hero-meta">
+              <div>
+                <strong>📍 Sarmiento 407</strong>
+                Concepción, Tucumán
+              </div>
+              <div>
+                <strong>🕒 Horarios</strong>
+                <span id="heroHours">Lun–Vie 08:00–20:00 · Sáb 08:00–19:00</span>
+              </div>
+              <div>
+                <strong>💳 Medios de pago</strong>
+                Transferencia, Mercado Pago y Local
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-showcase">
+            <div class="hero-photo-frame">
+              <img src="./assets/hero-spa.jpg" id="heroPhotoImg" alt="Interior boutique Alma Estética" onerror="this.src='./assets/logo.jpg'" />
+            </div>
+            <div class="hero-float-card">
+              <img src="./assets/logo.jpg" id="heroFloatLogo" alt="Logo Alma Estética" />
+              <div>
+                <div class="rating-pill">★ 5.0 · Excelente</div>
+                <div style="font-size:0.82rem; color:var(--muted); margin-top:4px;">
+                  +<strong id="heroServiceCount" style="color:var(--aqua-ink);">192</strong> tratamientos · Dermatocosmiatría &amp; Spa
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aparatología Destacada -->
+      <div class="section section-pastel">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-kicker">Tecnología que transforma</span>
+              <h2>Nuestra Aparatología Estética</h2>
+              <p>Conocé cada equipo, cómo actúa en tu piel o cuerpo y reservá directamente el tratamiento ideal para vos.</p>
+            </div>
+            <button class="btn btn-primary btn-sm" data-nav="aparatologia">Ver todos los equipos →</button>
+          </div>
+          <div class="grid-4" id="homeEquipmentGrid"></div>
+        </div>
+      </div>
+
+      <!-- Destacados Tratamientos -->
+      <div class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-kicker">Experiencias favoritas</span>
+              <h2>Tratamientos destacados</h2>
+              <p>Los más elegidos por nuestras clientas, listos para reservar con un clic.</p>
+            </div>
+            <button class="btn btn-outline btn-sm" data-nav="turnos">Ver los <span id="allServicesBtnCount">192</span> servicios →</button>
+          </div>
+          <div class="grid-4" id="featuredServicesGrid"></div>
+        </div>
+      </div>
+
+      <!-- Destacados Tienda -->
+      <div class="section section-blush">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-kicker">Cuidado en casa &amp; regalos</span>
+              <h2>Tienda Alma Skin &amp; Gift Vouchers</h2>
+              <p>Prolongá los resultados de tus sesiones o regalá bienestar con vouchers virtuales y físicos.</p>
+            </div>
+            <button class="btn btn-outline btn-sm" data-nav="tienda">Ir a la tienda →</button>
+          </div>
+          <div class="grid-4" id="featuredProductsGrid"></div>
+        </div>
+      </div>
+
+      <!-- Equipo y Reseñas -->
+      <div class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2>Nuestro equipo</h2>
+              <p>Profesionales capacitadas para una experiencia personalizada y resultados reales.</p>
+            </div>
+          </div>
+          <div class="grid-3" id="homeTeamGrid"></div>
+
+          <div class="section-header" style="margin-top: 3rem;">
+            <div>
+              <h2>Lo que dicen nuestras clientas</h2>
+              <p>Experiencias reales en Alma Estética.</p>
+            </div>
+          </div>
+          <div class="grid-2" id="homeReviewsGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VISTA: APARATOLOGÍA ===================== -->
+    <section id="view-aparatologia" class="view-panel">
+      <div class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-kicker">Tecnología Estética de Última Generación</span>
+              <h2>Nuestros Equipos y sus Funciones</h2>
+              <p>Entrá a la ficha dedicada de cada aparato para conocer cómo funciona, sus beneficios, zonas de aplicación y los tratamientos disponibles para reservar.</p>
+            </div>
+            <a href="https://www.instagram.com/alma_esteticaoficial/" target="_blank" rel="noopener" class="btn btn-outline btn-sm">📸 Ver videos en Instagram ↗</a>
+          </div>
+          <div class="category-pills" id="equipmentCategoryPills"></div>
+          <div class="grid-3" id="equipmentCatalogGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VISTA: FICHA DEDICADA DE EQUIPO ===================== -->
+    <section id="view-equipo-detalle" class="view-panel">
+      <div class="section">
+        <div class="container">
+          <div style="margin-bottom: 1.25rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+            <button class="btn btn-outline btn-sm" data-nav="aparatologia">← Volver a todos los equipos</button>
+            <a href="https://www.instagram.com/alma_esteticaoficial/" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">📸 Ver resultados en @alma_esteticaoficial ↗</a>
+          </div>
+          <div id="equipmentDetailContainer"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VISTA: TURNOS ONLINE ===================== -->
+    <section id="view-turnos" class="view-panel">
+      <div class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2>Reservá tu turno online</h2>
+              <p>Elegí uno o más tratamientos, seleccioná profesional, día, horario y forma de pago.</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="resetBookingBtn">↺ Reiniciar selección</button>
+          </div>
+
+          <!-- Stepper -->
+          <div class="booking-stepper" id="bookingStepper">
+            <div class="step-item active" data-step="1"><span class="step-num">1</span> Servicios</div>
+            <div class="step-item" data-step="2"><span class="step-num">2</span> Profesional</div>
+            <div class="step-item" data-step="3"><span class="step-num">3</span> Fecha y Hora</div>
+            <div class="step-item" data-step="4"><span class="step-num">4</span> Pago y Datos</div>
+          </div>
+
+          <!-- Step 1: Servicios -->
+          <div id="booking-step-1">
+            <div class="search-bar">
+              <input type="search" id="serviceSearchInput" class="input-control" placeholder="Buscar tratamiento... (ej: Spa Coreano, HIFU, Vela Slim, Láser, Cejas)" />
+            </div>
+            <div class="category-pills" id="serviceCategoryPills"></div>
+            <div class="service-list" id="serviceCatalogList"></div>
+          </div>
+
+          <!-- Step 2: Profesional -->
+          <div id="booking-step-2" style="display: none;">
+            <div class="card" style="margin-bottom: 1.25rem;">
+              <h3 style="margin-top: 0;">¿Con quién te gustaría atenderte?</h3>
+              <p style="color: var(--muted); margin-top: 0;">Podés elegir el primer horario disponible o tu profesional preferida.</p>
+              <div class="grid-2" id="professionalSelectGrid"></div>
+              <div style="display: flex; justify-content: space-between; margin-top: 1.5rem; gap: 0.75rem; flex-wrap: wrap;">
+                <button class="btn btn-outline" id="backToStep1">← Volver a servicios</button>
+                <button class="btn btn-primary" id="goToStep3">Elegir fecha y hora →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3: Fecha y Hora -->
+          <div id="booking-step-3" style="display: none;">
+            <div class="card">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
+                <div>
+                  <h3 style="margin: 0;">Elegí día y horario</h3>
+                  <small style="color: var(--muted);" id="step3SummaryHint"></small>
+                </div>
+                <input type="date" id="customDatePicker" class="input-control" style="width: auto;" />
+              </div>
+
+              <div class="date-strip" id="dateStrip"></div>
+
+              <div id="timeSlotsContainer"></div>
+
+              <div style="display: flex; justify-content: space-between; margin-top: 1.75rem; gap: 0.75rem; flex-wrap: wrap;">
+                <button class="btn btn-outline" id="backToStep2">← Cambiar profesional</button>
+                <button class="btn btn-primary" id="goToStep4">Continuar al pago y datos →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 4: Datos y Pago Híbrido -->
+          <div id="booking-step-4" style="display: none;">
+            <div class="grid-2" style="align-items: start;">
+              <div class="card">
+                <h3 style="margin-top: 0;">Tus datos de contacto</h3>
+                <form id="bookingConfirmForm">
+                  <div class="form-grid">
+                    <div class="form-field">
+                      <label for="bkName">Nombre *</label>
+                      <input type="text" id="bkName" class="input-control" placeholder="Ej: Lucía" required />
+                    </div>
+                    <div class="form-field">
+                      <label for="bkLastName">Apellido *</label>
+                      <input type="text" id="bkLastName" class="input-control" placeholder="Ej: Gómez" required />
+                    </div>
+                  </div>
+                  <div class="form-grid">
+                    <div class="form-field">
+                      <label for="bkPhone">WhatsApp / Teléfono *</label>
+                      <input type="tel" id="bkPhone" class="input-control" placeholder="Ej: 381 555 1234" required />
+                    </div>
+                    <div class="form-field">
+                      <label for="bkEmail">Email (opcional)</label>
+                      <input type="email" id="bkEmail" class="input-control" placeholder="tuemail@ejemplo.com" />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label for="bkNotes">Observaciones (opcional)</label>
+                    <textarea id="bkNotes" class="input-control" rows="2" placeholder="Alguna consulta o aclaración para tu profesional..."></textarea>
+                  </div>
+
+                  <h3 style="margin: 1.25rem 0 0.75rem;">Elegí cómo querés abonar</h3>
+                  <div class="payment-options" id="bookingPaymentOptions">
+                    <button type="button" class="pay-card selected" data-pay="transferencia">
+                      <strong>🏦 Transferencia</strong>
+                      <small>Alias / CBU bancario o billetera virtual + comprobante por WhatsApp.</small>
+                    </button>
+                    <button type="button" class="pay-card" data-pay="mercadopago">
+                      <strong>💳 Mercado Pago</strong>
+                      <small id="mpPayCardHint">Aboná online (seña o total) con tarjeta o dinero en cuenta.</small>
+                    </button>
+                    <button type="button" class="pay-card" data-pay="local">
+                      <strong>🏪 En el Local</strong>
+                      <small>Reservás ahora y abonás al asistir a tu turno en Sarmiento 407.</small>
+                    </button>
+                  </div>
+
+                  <div id="bookingTransferBox" class="transfer-box"></div>
+
+                  <div style="display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-outline" id="backToStep3">← Cambiar horario</button>
+                    <button type="submit" class="btn btn-primary" id="submitBookingBtn">Confirmar Reserva ✓</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="card" id="bookingFinalSummary"></div>
+            </div>
+          </div>
+
+          <!-- Step 5: Confirmación Exitosa -->
+          <div id="booking-step-5" style="display: none;">
+            <div class="card" style="max-width: 680px; margin: 0 auto; text-align: center; padding: 2.25rem 1.75rem;">
+              <div style="font-size: 3rem; margin-bottom: 0.5rem;">✨</div>
+              <h2 style="font-family: var(--font-display); font-size: 2.2rem; margin: 0; color: var(--teal-deep);">¡Tu turno quedó registrado!</h2>
+              <p style="color: var(--muted); margin-top: 0.4rem;">Código de reserva: <strong id="confirmedCode" style="color: var(--teal-deep);"></strong></p>
+              <div id="confirmedSummaryBox" style="text-align: left; background: var(--cream); padding: 1.2rem; border-radius: var(--radius-md); margin: 1.25rem 0;"></div>
+              <div id="confirmedActions" style="display: flex; flex-direction: column; gap: 0.75rem;"></div>
+              <button class="btn btn-ghost btn-sm" style="margin-top: 1rem;" id="newBookingAfterSuccess">Reservar otro turno</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VISTA: TIENDA & VOUCHERS ===================== -->
+    <section id="view-tienda" class="view-panel">
+      <div class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2>Tienda Alma Estética &amp; Gift Vouchers</h2>
+              <p>Productos seleccionados para potenciar tus tratamientos y vouchers físicos o virtuales para regalar.</p>
+            </div>
+            <button class="btn btn-primary btn-sm" id="openCartFromStore">🛍️ Ver mi carrito (<span id="storeCartCount">0</span>)</button>
+          </div>
+
+          <div class="search-bar">
+            <input type="search" id="productSearchInput" class="input-control" placeholder="Buscar productos o vouchers..." />
+          </div>
+          <div class="category-pills" id="productCategoryPills"></div>
+          <div class="grid-3" id="storeProductsGrid"></div>
+
+          <div class="card" style="margin-top: 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: var(--gold-soft); border-color: #e7d1ae;">
+            <div>
+              <strong style="color: var(--teal-deep);">💛 También podés ver nuestros recomendados en Mercado Libre</strong>
+              <p style="margin: 0.2rem 0 0; font-size: 0.88rem; color: var(--muted);">Equipamiento y recomendados por Melanie desde su perfil oficial de Mercado Libre.</p>
+            </div>
+            <a href="https://meli.la/2JQzcZY" id="mlStoreLink" target="_blank" rel="noopener" class="btn btn-gold btn-sm">Ver perfil Mercado Libre ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VISTA: CONTACTO / UBICACIÓN ===================== -->
+    <section id="view-contacto" class="view-panel">
+      <div class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2>Dónde estamos y contacto</h2>
+              <p>Te esperamos en el corazón de Concepción, Tucumán.</p>
+            </div>
+          </div>
+
+          <div class="grid-2" style="align-items: stretch;">
+            <div class="card">
+              <h3 style="margin-top: 0; color: var(--teal-deep);">Alma Estética — Salud y Bienestar</h3>
+              <p style="color: var(--muted);" id="contactAboutText"></p>
+              <div style="display: grid; gap: 0.75rem; margin: 1.25rem 0;">
+                <div><strong>📍 Dirección:</strong> <span id="contactAddress">Sarmiento 407, Concepción, Tucumán</span></div>
+                <div><strong>📱 WhatsApp:</strong> <span id="contactPhone">+54 381 331-4511</span></div>
+                <div><strong>📸 Instagram:</strong> <a href="https://www.instagram.com/alma_esteticaoficial/" target="_blank" rel="noopener" style="color: var(--teal); font-weight: 700;" id="contactInstagram">@alma_esteticaoficial</a></div>
+                <div><strong>🕒 Horarios:</strong><br/>
+                  Lunes a Viernes: <span id="contactWeekdays">08:00 - 20:00</span><br/>
+                  Sábados: <span id="contactSaturday">08:00 - 19:00</span><br/>
+                  Domingos: Cerrado
+                </div>
+              </div>
+              <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                <a id="contactWhatsAppBtn" href="#" target="_blank" rel="noopener" class="btn btn-whatsapp">💬 Chatear por WhatsApp</a>
+                <button class="btn btn-primary" data-nav="turnos">📅 Sacar turno</button>
+              </div>
+            </div>
+
+            <div class="card" style="padding: 0; overflow: hidden; min-height: 360px;">
+              <iframe
+                title="Mapa Alma Estética Sarmiento 407 Concepción"
+                src="https://www.google.com/maps?q=Sarmiento+407,+Concepci%C3%B3n,+Tucum%C3%A1n,+Argentina&output=embed"
+                width="100%"
+                height="100%"
+                style="border: 0; min-height: 360px;"
+                allowfullscreen
+                loading="lazy"
+              ></iframe>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Booking Summary Bar -->
+  <div class="booking-bar" id="floatingBookingBar">
+    <div class="booking-bar-inner">
+      <div>
+        <strong id="barCountLabel">0 servicios seleccionados</strong>
+        <div style="font-size: 0.84rem; opacity: 0.88;" id="barMetaLabel">0 min · $0</div>
+      </div>
+      <div style="display: flex; gap: 0.65rem;">
+        <button class="btn btn-outline btn-sm" id="barClearBtn" style="background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.3);">Limpiar</button>
+        <button class="btn btn-gold btn-sm" id="barContinueBtn">Continuar reserva →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cart Drawer -->
+  <div class="drawer-backdrop" id="cartBackdrop">
+    <aside class="drawer" aria-label="Carrito de compras">
+      <div class="drawer-header">
+        <h3 style="margin: 0; color: var(--teal-deep);">🛍️ Tu Carrito</h3>
+        <button class="btn btn-ghost btn-sm" id="closeCartBtn">✕</button>
+      </div>
+      <div class="drawer-body" id="cartDrawerBody"></div>
+      <div class="drawer-footer" id="cartDrawerFooter"></div>
+    </aside>
+  </div>
+
+  <!-- Store Checkout Modal -->
+  <div class="modal-backdrop" id="checkoutModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 style="margin: 0; color: var(--teal-deep);">Finalizar compra</h3>
+        <button class="btn btn-ghost btn-sm" id="closeCheckoutModal">✕</button>
+      </div>
+      <div class="modal-body" id="checkoutModalBody"></div>
+    </div>
+  </div>
+
+  <!-- WhatsApp Floating Button -->
+  <a href="https://wa.me/543813314511" id="waFloatBtn" target="_blank" rel="noopener" class="wa-float" aria-label="WhatsApp Alma Estética">💬</a>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container" style="display: flex; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; align-items: center;">
+      <div>
+        <strong style="font-family: var(--font-display); font-size: 1.4rem;">Alma Estética</strong>
+        <div style="font-size: 0.86rem; opacity: 0.8;">Sarmiento 407, Concepción, Tucumán · Salud y Bienestar</div>
+      </div>
+      <div style="display: flex; gap: 1rem; font-size: 0.88rem; flex-wrap: wrap;">
+        <a href="#turnos" data-nav="turnos">Turnos Online</a>
+        <a href="#tienda" data-nav="tienda">Tienda</a>
+        <a href="https://www.instagram.com/alma_esteticaoficial/" target="_blank" rel="noopener">Instagram</a>
+        <a href="./admin.html">Panel Administración</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

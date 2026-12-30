@@ -1,0 +1,17 @@
+{
+  "name": "Alma Estética — Turnos y Tienda",
+  "short_name": "Alma Estética",
+  "description": "Salud y Bienestar · Head Spa Coreano · Reservá tu turno online y comprá productos en Alma Estética (Concepción, Tucumán).",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#007C91",
+  "lang": "es-AR",
+  "icons": [
+    {
+      "src": "./assets/logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}
