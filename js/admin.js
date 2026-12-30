@@ -22,8 +22,16 @@ const state = {
   equipment: [],
   appointments: [],
   orders: [],
+  clients: [],
+  packs: [],
+  stockMovements: [],
+  coupons: [],
+  courses: [],
+  gallery: [],
   serviceSearch: '',
   serviceCat: 'ALL',
+  clientSearch: '',
+  statsPeriod: 'month',
   apptDate: '',
   apptStatus: 'ALL'
 };
@@ -57,14 +65,34 @@ function closeModal() {
 }
 
 async function refreshAll() {
-  const [settings, professionals, services, products, equipment, appointments, orders] = await Promise.all([
+  const [
+    settings,
+    professionals,
+    services,
+    products,
+    equipment,
+    appointments,
+    orders,
+    clients,
+    packs,
+    stockMovements,
+    coupons,
+    courses,
+    gallery
+  ] = await Promise.all([
     db.getSettings(),
     db.getProfessionals(true),
     db.getServices(true),
     db.getProducts(true),
     db.getEquipment(true),
     db.getAppointments(),
-    db.getOrders()
+    db.getOrders(),
+    db.getClients(),
+    db.getClientPacks(),
+    db.getStockMovements(),
+    db.getCoupons(),
+    db.getCourses(true),
+    db.getGallery(true)
   ]);
   state.settings = settings;
   state.professionals = professionals;
@@ -73,15 +101,25 @@ async function refreshAll() {
   state.equipment = equipment;
   state.appointments = appointments;
   state.orders = orders;
+  state.clients = clients;
+  state.packs = packs;
+  state.stockMovements = stockMovements;
+  state.coupons = coupons;
+  state.courses = courses;
+  state.gallery = gallery;
 
   $('sidebarCloudStatus').textContent = db.isCloud() ? '☁️ Conectado a Supabase' : '💻 Modo Local';
 
   renderDashboard();
   renderAppointments();
+  renderClientsAndPacks();
+  renderStats();
   renderServices();
   renderEquipmentAdmin();
   renderProducts();
   renderOrders();
+  renderCoursesAndGallery();
+  renderCoupons();
   renderProfessionals();
   renderBranding();
   renderSettings();
@@ -97,72 +135,99 @@ function switchTab(tab) {
   });
 }
 
+function getTomorrowISO() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 // ---------- DASHBOARD ----------
 function renderDashboard() {
   const today = new Date().toISOString().slice(0, 10);
+  const tomorrow = getTomorrowISO();
   const todayAppts = state.appointments.filter((a) => a.appointment_date === today && a.status !== 'cancelado');
+  const tomorrowAppts = state.appointments.filter((a) => a.appointment_date === tomorrow && a.status !== 'cancelado');
   const pendingAppts = state.appointments.filter((a) => a.status === 'pendiente');
   const activeOrders = state.orders.filter((o) => o.status !== 'entregado' && o.status !== 'cancelado');
+  const lowStock = state.products.filter((p) => !p.is_voucher && Number(p.stock) <= Number(p.min_stock ?? 3));
   const flaggedServices = state.services.filter((s) => s.review_note || (Number(s.price) > 0 && Number(s.price) < 500));
 
   $('dashboardKpis').innerHTML = `
     <div class="kpi-card">
-      <div class="kpi-label">Turnos de hoy</div>
-      <div class="kpi-value">${todayAppts.length}</div>
+      <div class="kpi-label">Turnos de hoy / mañana</div>
+      <div class="kpi-value">${todayAppts.length} <span style="font-size:1rem; color:var(--aqua-mid);">/ ${tomorrowAppts.length}</span></div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Turnos pendientes</div>
-      <div class="kpi-value">${pendingAppts.length}</div>
+      <div class="kpi-label">Clientas registradas</div>
+      <div class="kpi-value">${state.clients.length}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Pedidos abiertos</div>
-      <div class="kpi-value">${activeOrders.length}</div>
+      <div class="kpi-label">Packs activos</div>
+      <div class="kpi-value">${state.packs.filter((p) => p.status === 'activo').length}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Servicios activos</div>
-      <div class="kpi-value">${state.services.filter((s) => s.active !== false).length}</div>
+      <div class="kpi-label">Pedidos abiertos / Pendientes</div>
+      <div class="kpi-value">${activeOrders.length} <span style="font-size:1rem; color:var(--warning);">(${pendingAppts.length} turnos)</span></div>
     </div>
   `;
 
-  const nextAppts = state.appointments
-    .filter((a) => a.status !== 'cancelado' && a.appointment_date >= today)
-    .slice(0, 5);
-
   $('dashboardWidgets').innerHTML = `
     <div class="card">
-      <h3 style="margin-top:0; color:var(--teal-deep);">📅 Próximos turnos</h3>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.75rem;">
+        <h3 style="margin:0; color:var(--aqua-ink);">⏰ Turnos de Mañana (${tomorrow})</h3>
+        <span class="status-badge status-confirmado">${tomorrowAppts.length} turnos</span>
+      </div>
+      <p style="font-size:0.83rem; color:var(--muted); margin-top:0;">Recordá confirmar en 1 clic por WhatsApp para evitar ausencias.</p>
       ${
-        nextAppts.length
-          ? nextAppts
-              .map(
-                (a) => `
-                <div style="display:flex; justify-content:space-between; gap:0.5rem; padding:0.65rem 0; border-bottom:1px solid var(--border); font-size:0.88rem;">
-                  <div>
-                    <strong>${escapeHtml(a.appointment_date)} ${escapeHtml(a.start_time)}</strong> · ${escapeHtml(a.client_name)}
-                    <div style="color:var(--muted); font-size:0.8rem;">${escapeHtml(a.professional_name)} · ${(a.services_json || []).map((x) => escapeHtml(x.name)).join(', ')}</div>
-                  </div>
-                  <span class="status-badge status-${escapeHtml(a.status)}">${escapeHtml(a.status)}</span>
-                </div>`
-              )
+        tomorrowAppts.length
+          ? tomorrowAppts
+              .map((a) => {
+                const msg = `¡Hola ${a.client_name}! 😊 Te recordamos tu turno mañana (${a.appointment_date}) a las ${a.start_time} hs en Alma Estética (Sarmiento 407) con ${a.professional_name} para ${(a.services_json || []).map((s) => s.name).join(', ')}. ¿Nos confirmás asistencia? 🦋`;
+                const waUrl = cleanWhatsAppUrl(a.client_phone, msg);
+                return `
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding:0.65rem 0; border-bottom:1px solid var(--border); font-size:0.86rem;">
+                    <div>
+                      <strong>${escapeHtml(a.start_time)} hs</strong> · ${escapeHtml(a.client_name)}
+                      <div style="color:var(--muted); font-size:0.79rem;">${escapeHtml(a.professional_name)} · ${(a.services_json || []).map((x) => escapeHtml(x.name)).join(', ')}</div>
+                    </div>
+                    <a href="${waUrl}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">💬 Recordar</a>
+                  </div>`;
+              })
               .join('')
-          : '<p style="color:var(--muted);">Todavía no hay turnos próximos cargados.</p>'
+          : '<p style="color:var(--muted);">No hay turnos agendados para mañana todavía.</p>'
       }
     </div>
     <div class="card">
-      <h3 style="margin-top:0; color:var(--teal-deep);">⚠️ Alertas de revisión rápida</h3>
+      <h3 style="margin-top:0; color:var(--aqua-ink);">⚠️ Alertas de gestión rápida</h3>
+      ${
+        lowStock.length
+          ? `<div style="margin-bottom:1rem;">
+              <strong style="font-size:0.85rem; color:var(--danger);">📦 Productos con stock bajo:</strong>
+              ${lowStock
+                .map(
+                  (p) =>
+                    `<div style="display:flex; justify-content:space-between; align-items:center; padding:0.4rem 0; border-bottom:1px solid var(--border); font-size:0.84rem;">
+                      <span>${escapeHtml(p.name)} (quedan <strong>${p.stock}</strong>)</span>
+                      <button class="btn btn-outline btn-sm" data-stock-prod="${p.id}">Reponer</button>
+                    </div>`
+                )
+                .join('')}
+            </div>`
+          : ''
+      }
       ${
         flaggedServices.length
-          ? `<p style="font-size:0.86rem; color:var(--warning);">Detectamos servicios importados de AgendaPro con precios inusuales (posibles errores de tipeo):</p>` +
+          ? `<p style="font-size:0.84rem; color:var(--warning); margin-bottom:0.4rem;">Servicios con precio inusual (revisar):</p>` +
             flaggedServices
               .map(
                 (s) => `
-                <div style="display:flex; justify-content:space-between; align-items:center; padding:0.55rem 0; border-bottom:1px solid var(--border); font-size:0.86rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:0.45rem 0; border-bottom:1px solid var(--border); font-size:0.84rem;">
                   <span><strong>${escapeHtml(s.name)}</strong> (${formatARS(s.price)})</span>
                   <button class="btn btn-outline btn-sm" data-edit-srv="${s.id}">Corregir</button>
                 </div>`
               )
               .join('')
-          : '<p style="color:var(--success); font-weight:600;">✓ Todo el catálogo tiene precios consistentes.</p>'
+          : '<p style="color:var(--success); font-weight:600; margin:0;">✓ Todos los precios del catálogo están revisados.</p>'
       }
     </div>
   `;
@@ -205,8 +270,9 @@ function renderAppointments() {
                 <td>${(a.services_json || []).map((s) => escapeHtml(s.name)).join('<br/>')}</td>
                 <td>${escapeHtml(a.professional_name)}</td>
                 <td>
-                  <strong>${formatARS(a.total_price)}</strong><br/>
-                  <small>${escapeHtml(a.payment_method)}</small><br/>
+                  <strong>${formatARS(a.total_price)}</strong>
+                  ${a.coupon_code ? `<br/><small style="color:var(--success); font-weight:700;">🎟 ${escapeHtml(a.coupon_code)} (−${formatARS(a.discount_amount)})</small>` : ''}
+                  <br/><small>${escapeHtml(a.payment_method)}</small><br/>
                   <select class="input-control" style="padding:0.25rem; font-size:0.78rem; margin-top:0.25rem;" data-appt-pay-status="${a.id}">
                     <option value="pendiente" ${a.payment_status === 'pendiente' ? 'selected' : ''}>Pago pendiente</option>
                     <option value="senado" ${a.payment_status === 'senado' ? 'selected' : ''}>Señado</option>
@@ -304,6 +370,454 @@ function openManualApptModal() {
     toast('Turno cargado en la agenda');
     await refreshAll();
   });
+}
+
+// ---------- CLIENTS CRM & SESSION PACKS ----------
+function normPhone(p) {
+  return String(p || '').replace(/\D/g, '');
+}
+
+function getClientHistory(client) {
+  const pn = normPhone(client.phone);
+  const appts = state.appointments.filter((a) => (pn && normPhone(a.client_phone) === pn) || a.client_name.toLowerCase() === client.full_name.toLowerCase());
+  const orders = state.orders.filter((o) => (pn && normPhone(o.client_phone) === pn) || o.client_name.toLowerCase() === client.full_name.toLowerCase());
+  const packs = state.packs.filter((pk) => pk.client_id === client.id || (pn && normPhone(pk.client_phone) === pn));
+  return { appts, orders, packs };
+}
+
+function renderClientsAndPacks() {
+  const wrap = $('clientsTableWrap');
+  if (!wrap) return;
+  const q = state.clientSearch.trim().toLowerCase();
+  const filtered = state.clients.filter((c) => {
+    if (!q) return true;
+    return (
+      c.full_name.toLowerCase().includes(q) ||
+      (c.phone || '').toLowerCase().includes(q) ||
+      (c.cosmetic_notes || '').toLowerCase().includes(q)
+    );
+  });
+
+  if (!filtered.length) {
+    wrap.innerHTML =
+      '<div style="padding:2rem; text-align:center; color:var(--muted);">Aún no hay clientas registradas. Se crean solas al sacar un turno o comprar, o podés cargarlas con "+ Nueva Clienta".</div>';
+  } else {
+    wrap.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Clienta</th>
+            <th>WhatsApp / Email</th>
+            <th>Ficha Piel / Notas</th>
+            <th>Historial</th>
+            <th>Packs Activos</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${filtered
+            .map((c) => {
+              const { appts, orders, packs } = getClientHistory(c);
+              const activePacks = packs.filter((p) => p.status === 'activo');
+              const waUrl = cleanWhatsAppUrl(c.phone, `¡Hola ${c.full_name}! Te escribimos de Alma Estética 🦋`);
+              return `
+                <tr>
+                  <td><strong>${escapeHtml(c.full_name)}</strong>${c.birthdate ? `<br/><small style="color:var(--muted);">🎂 ${escapeHtml(c.birthdate)}</small>` : ''}</td>
+                  <td>${escapeHtml(c.phone)}${c.email ? `<br/><small style="color:var(--muted);">${escapeHtml(c.email)}</small>` : ''}</td>
+                  <td>
+                    ${c.skin_type ? `<span class="status-badge status-confirmado">${escapeHtml(c.skin_type)}</span>` : ''}
+                    ${c.allergies ? `<div style="font-size:0.78rem; color:var(--danger);">⚠️ ${escapeHtml(c.allergies)}</div>` : ''}
+                    ${c.cosmetic_notes ? `<div style="font-size:0.78rem; color:var(--muted);">${escapeHtml(c.cosmetic_notes.slice(0, 70))}</div>` : ''}
+                  </td>
+                  <td><small>${appts.length} turnos · ${orders.length} compras</small></td>
+                  <td>${activePacks.length ? activePacks.map((pk) => `<span class="status-badge status-pendiente">${escapeHtml(pk.pack_name)}: ${pk.used_sessions}/${pk.total_sessions}</span>`).join('<br/>') : '<small style="color:var(--muted);">—</small>'}</td>
+                  <td>
+                    <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                      <button class="btn btn-primary btn-sm" data-view-client="${c.id}">Ver Ficha</button>
+                      <button class="btn btn-outline btn-sm" data-edit-client="${c.id}">Editar</button>
+                      <a href="${waUrl}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">💬</a>
+                    </div>
+                  </td>
+                </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>`;
+  }
+
+  const packsGrid = $('activePacksGrid');
+  if (packsGrid) {
+    const active = state.packs.filter((p) => p.status === 'activo');
+    packsGrid.innerHTML = active.length
+      ? active
+          .map((pk) => {
+            const pct = Math.min(100, Math.round((pk.used_sessions / Math.max(1, pk.total_sessions)) * 100));
+            const rem = Math.max(0, pk.total_sessions - pk.used_sessions);
+            return `
+              <div class="card" style="background:var(--aqua-mist);">
+                <strong style="color:var(--aqua-ink); display:block;">${escapeHtml(pk.pack_name)}</strong>
+                <small style="color:var(--muted);">👤 ${escapeHtml(pk.client_name)} (${escapeHtml(pk.client_phone)})</small>
+                <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+                <div style="display:flex; justify-content:space-between; font-size:0.82rem; margin-bottom:0.75rem;">
+                  <span>Sesión <strong>${pk.used_sessions}</strong> de <strong>${pk.total_sessions}</strong></span>
+                  <span style="color:var(--aqua-deep); font-weight:700;">Quedan ${rem}</span>
+                </div>
+                <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                  <button class="btn btn-primary btn-sm" data-pack-inc="${pk.id}">+1 Sesión realizada</button>
+                  <button class="btn btn-outline btn-sm" data-pack-dec="${pk.id}">−1</button>
+                  <button class="btn btn-outline btn-sm" data-del-pack="${pk.id}" style="color:var(--danger);">🗑</button>
+                </div>
+              </div>`;
+          })
+          .join('')
+      : '<p style="color:var(--muted); grid-column:1/-1;">No hay packs activos registrados todavía. Creá uno cuando una clienta compre un paquete x4, x5 o x10 sesiones.</p>';
+  }
+}
+
+function openClientFormModal(client = null) {
+  openModal(
+    client ? `Editar Clienta: ${client.full_name}` : 'Nueva Clienta',
+    `
+    <form id="clientForm">
+      <div class="form-grid">
+        <div class="form-field"><label>Nombre y Apellido *</label><input id="cfName" class="input-control" value="${escapeHtml(client?.full_name || '')}" required /></div>
+        <div class="form-field"><label>WhatsApp *</label><input id="cfPhone" class="input-control" value="${escapeHtml(client?.phone || '')}" required placeholder="3815551234" /></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>Email</label><input type="email" id="cfEmail" class="input-control" value="${escapeHtml(client?.email || '')}" /></div>
+        <div class="form-field"><label>Cumpleaños (opcional)</label><input id="cfBirth" class="input-control" value="${escapeHtml(client?.birthdate || '')}" placeholder="Ej: 15/05" /></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>Tipo de piel / Biotipos</label><input id="cfSkin" class="input-control" value="${escapeHtml(client?.skin_type || '')}" placeholder="Ej: Mixta, sensible, acnéica" /></div>
+        <div class="form-field"><label>Alergias / Contraindicaciones</label><input id="cfAllergies" class="input-control" value="${escapeHtml(client?.allergies || '')}" placeholder="Ninguna / Embarazo / etc." /></div>
+      </div>
+      <div class="form-field"><label>Ficha cosmetológica y notas de seguimiento</label><textarea id="cfNotes" class="input-control" rows="3" placeholder="Tratamientos recomendados, productos usados en cabina, evolución...">${escapeHtml(client?.cosmetic_notes || '')}</textarea></div>
+      <button type="submit" class="btn btn-primary btn-block">Guardar Clienta ✓</button>
+    </form>`
+  );
+
+  $('clientForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await db.saveClient({
+      id: client?.id,
+      full_name: $('cfName').value.trim(),
+      phone: $('cfPhone').value.trim(),
+      email: $('cfEmail').value.trim(),
+      birthdate: $('cfBirth').value.trim(),
+      skin_type: $('cfSkin').value.trim(),
+      allergies: $('cfAllergies').value.trim(),
+      cosmetic_notes: $('cfNotes').value.trim()
+    });
+    closeModal();
+    toast('Ficha de clienta guardada ✓');
+    await refreshAll();
+  });
+}
+
+function openNewPackModal(preClient = null) {
+  openModal(
+    'Registrar Pack de Sesiones',
+    `
+    <form id="packForm">
+      <div class="form-field">
+        <label>Clienta *</label>
+        <select id="pkClient" class="input-control" required>
+          <option value="">Seleccionar clienta...</option>
+          ${state.clients.map((c) => `<option value="${c.id}" ${preClient?.id === c.id ? 'selected' : ''}>${escapeHtml(c.full_name)} (${escapeHtml(c.phone)})</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-field"><label>Nombre del Pack *</label><input id="pkName" class="input-control" required placeholder="Ej: Vela Slim x4 + Maderoterapia x10" /></div>
+      <div class="form-grid">
+        <div class="form-field"><label>Total de sesiones *</label><input type="number" id="pkTotal" class="input-control" value="10" min="1" required /></div>
+        <div class="form-field"><label>Sesiones ya realizadas</label><input type="number" id="pkUsed" class="input-control" value="0" min="0" /></div>
+      </div>
+      <div class="form-field"><label>Notas (zonas, fechas)</label><input id="pkNotes" class="input-control" placeholder="Opcional" /></div>
+      <button type="submit" class="btn btn-primary btn-block">Guardar Pack ✓</button>
+    </form>`
+  );
+
+  $('packForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cli = state.clients.find((c) => c.id === $('pkClient').value);
+    if (!cli) return toast('Seleccioná una clienta primero.');
+    await db.saveClientPack({
+      client_id: cli.id,
+      client_name: cli.full_name,
+      client_phone: cli.phone,
+      pack_name: $('pkName').value.trim(),
+      total_sessions: Number($('pkTotal').value),
+      used_sessions: Number($('pkUsed').value) || 0,
+      notes: $('pkNotes').value.trim()
+    });
+    closeModal();
+    toast('Pack creado ✓');
+    await refreshAll();
+  });
+}
+
+function openClientDetailModal(clientId) {
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!c) return;
+  const { appts, orders, packs } = getClientHistory(c);
+  const totalSpent =
+    appts.filter((a) => a.status !== 'cancelado').reduce((acc, a) => acc + Number(a.total_price || 0), 0) +
+    orders.filter((o) => o.status !== 'cancelado').reduce((acc, o) => acc + Number(o.total_price || 0), 0);
+
+  openModal(
+    `Ficha de ${c.full_name}`,
+    `
+    <div style="display:grid; gap:1rem;">
+      <div style="background:var(--aqua-mist); border:1px solid var(--aqua-border); border-radius:var(--radius-sm); padding:0.9rem; font-size:0.88rem;">
+        <div><strong>📱 WhatsApp:</strong> ${escapeHtml(c.phone)} ${c.email ? `· <strong>Email:</strong> ${escapeHtml(c.email)}` : ''}</div>
+        <div><strong>🧴 Tipo de piel:</strong> ${escapeHtml(c.skin_type || 'Sin especificar')} · <strong>⚠️ Alergias:</strong> ${escapeHtml(c.allergies || 'Ninguna')}</div>
+        ${c.cosmetic_notes ? `<div style="margin-top:0.4rem;"><strong>📝 Notas:</strong> ${escapeHtml(c.cosmetic_notes)}</div>` : ''}
+        <div style="margin-top:0.5rem; color:var(--aqua-ink);"><strong>💰 Total invertido histórico:</strong> ${formatARS(totalSpent)}</div>
+      </div>
+
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+          <h4 style="margin:0; color:var(--aqua-ink);">📋 Packs de Sesiones (${packs.length})</h4>
+          <button class="btn btn-aqua-soft btn-sm" id="modalAddPackForClient">+ Agregar Pack</button>
+        </div>
+        ${
+          packs.length
+            ? packs
+                .map(
+                  (pk) => `
+                  <div style="border:1px solid var(--aqua-border); border-radius:10px; padding:0.65rem 0.85rem; margin-bottom:0.5rem; display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                    <div>
+                      <strong>${escapeHtml(pk.pack_name)}</strong>
+                      <div style="font-size:0.8rem; color:var(--muted);">Sesión ${pk.used_sessions} de ${pk.total_sessions} · <span class="status-badge status-${pk.status === 'completado' ? 'pagado' : 'pendiente'}">${pk.status}</span></div>
+                    </div>
+                    ${pk.status === 'activo' ? `<button class="btn btn-primary btn-sm" data-pack-inc="${pk.id}">+1 Sesión</button>` : ''}
+                  </div>`
+                )
+                .join('')
+            : '<small style="color:var(--muted);">Sin packs cargados.</small>'
+        }
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 0.45rem; color:var(--aqua-ink);">💆‍♀️ Historial de Tratamientos (${appts.length})</h4>
+        ${
+          appts.length
+            ? appts
+                .map(
+                  (a) =>
+                    `<div style="padding:0.45rem 0; border-bottom:1px solid var(--border); font-size:0.85rem; display:flex; justify-content:space-between; gap:0.5rem;">
+                      <span><strong>${escapeHtml(a.appointment_date)}</strong> · ${(a.services_json || []).map((s) => escapeHtml(s.name)).join(', ')} (${escapeHtml(a.professional_name)})</span>
+                      <strong>${formatARS(a.total_price)}</strong>
+                    </div>`
+                )
+                .join('')
+            : '<small style="color:var(--muted);">Sin turnos registrados.</small>'
+        }
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 0.45rem; color:var(--aqua-ink);">🛍️ Historial de Productos Comprados (${orders.length})</h4>
+        ${
+          orders.length
+            ? orders
+                .map(
+                  (o) =>
+                    `<div style="padding:0.45rem 0; border-bottom:1px solid var(--border); font-size:0.85rem; display:flex; justify-content:space-between; gap:0.5rem;">
+                      <span><strong>${escapeHtml(o.code)}</strong> · ${(o.items_json || []).map((i) => `${i.qty}x ${escapeHtml(i.name)}`).join(', ')}</span>
+                      <strong>${formatARS(o.total_price)}</strong>
+                    </div>`
+                )
+                .join('')
+            : '<small style="color:var(--muted);">Sin compras en tienda registradas.</small>'
+        }
+      </div>
+    </div>`
+  );
+
+  $('modalAddPackForClient')?.addEventListener('click', () => openNewPackModal(c));
+}
+
+// ---------- STATS & CAJA ----------
+function renderStats() {
+  const kpiWrap = $('statsKpiGrid');
+  if (!kpiWrap) return;
+
+  const now = new Date();
+  const todayISO = now.toISOString().slice(0, 10);
+  const weekAgo = new Date(now);
+  weekAgo.setDate(now.getDate() - 7);
+  const weekISO = weekAgo.toISOString().slice(0, 10);
+  const monthPrefix = todayISO.slice(0, 7);
+
+  const inRange = (isoDate) => {
+    const d = String(isoDate || '').slice(0, 10);
+    if (state.statsPeriod === 'today') return d === todayISO;
+    if (state.statsPeriod === '7d') return d >= weekISO;
+    if (state.statsPeriod === 'month') return d.startsWith(monthPrefix);
+    return true;
+  };
+
+  const validAppts = state.appointments.filter((a) => a.status !== 'cancelado' && inRange(a.appointment_date));
+  const validOrders = state.orders.filter((o) => o.status !== 'cancelado' && inRange(o.created_at));
+
+  const revAppts = validAppts.reduce((acc, a) => acc + Number(a.total_price || 0), 0);
+  const revOrders = validOrders.reduce((acc, o) => acc + Number(o.total_price || 0), 0);
+  const totalRev = revAppts + revOrders;
+
+  // Payment methods breakdown
+  const byPay = { transferencia: 0, mercadopago: 0, local: 0 };
+  [...validAppts, ...validOrders].forEach((x) => {
+    const k = x.payment_method || 'local';
+    byPay[k] = (byPay[k] || 0) + Number(x.total_price || 0);
+  });
+
+  // Estimated store margin
+  const prodCostMap = new Map(state.products.map((p) => [p.id, Number(p.cost_price || 0)]));
+  let storeCost = 0;
+  validOrders.forEach((o) => {
+    (o.items_json || []).forEach((i) => {
+      storeCost += (prodCostMap.get(i.id) || 0) * Number(i.qty || 1);
+    });
+  });
+  const estProfit = Math.max(0, revOrders - storeCost);
+
+  kpiWrap.innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">Facturación Total</div>
+      <div class="kpi-value">${formatARS(totalRev)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Turnos (${validAppts.length})</div>
+      <div class="kpi-value">${formatARS(revAppts)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Tienda (${validOrders.length} pedidos)</div>
+      <div class="kpi-value">${formatARS(revOrders)}</div>
+      <small style="color:var(--success); font-weight:600;">Margen est.: ${formatARS(estProfit)}</small>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Por Medio de Pago</div>
+      <div style="font-size:0.83rem; margin-top:0.35rem; display:grid; gap:2px;">
+        <span>🏦 Transf.: <strong>${formatARS(byPay.transferencia)}</strong></span>
+        <span>💳 M. Pago: <strong>${formatARS(byPay.mercadopago)}</strong></span>
+        <span>🏪 Local: <strong>${formatARS(byPay.local)}</strong></span>
+      </div>
+    </div>
+  `;
+
+  // By professional
+  const profStats = {};
+  validAppts.forEach((a) => {
+    const name = a.professional_name || 'Equipo';
+    if (!profStats[name]) profStats[name] = { count: 0, total: 0 };
+    profStats[name].count += 1;
+    profStats[name].total += Number(a.total_price || 0);
+  });
+
+  // Top services
+  const srvCounts = {};
+  validAppts.forEach((a) => {
+    (a.services_json || []).forEach((s) => {
+      srvCounts[s.name] = (srvCounts[s.name] || 0) + 1;
+    });
+  });
+  const topServices = Object.entries(srvCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+
+  // Top products
+  const prodCounts = {};
+  validOrders.forEach((o) => {
+    (o.items_json || []).forEach((i) => {
+      prodCounts[i.name] = (prodCounts[i.name] || 0) + Number(i.qty || 1);
+    });
+  });
+  const topProducts = Object.entries(prodCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+
+  // Inactive clients (>45 days since last appointment)
+  const cutoff = new Date(now);
+  cutoff.setDate(now.getDate() - 45);
+  const cutoffISO = cutoff.toISOString().slice(0, 10);
+  const inactiveClients = state.clients
+    .map((c) => {
+      const { appts } = getClientHistory(c);
+      const lastDate = appts.map((a) => a.appointment_date).sort().pop() || '';
+      return { ...c, lastDate };
+    })
+    .filter((c) => c.lastDate && c.lastDate < cutoffISO)
+    .slice(0, 8);
+
+  $('statsDetailGrid').innerHTML = `
+    <div class="card">
+      <h3 style="margin-top:0; color:var(--aqua-ink);">👩‍⚕️ Rendimiento por Profesional</h3>
+      ${
+        Object.keys(profStats).length
+          ? Object.entries(profStats)
+              .sort((a, b) => b[1].total - a[1].total)
+              .map(
+                ([name, st]) => `
+                <div style="display:flex; justify-content:space-between; padding:0.55rem 0; border-bottom:1px solid var(--border); font-size:0.88rem;">
+                  <span><strong>${escapeHtml(name)}</strong> · ${st.count} turnos</span>
+                  <strong style="color:var(--aqua-ink);">${formatARS(st.total)}</strong>
+                </div>`
+              )
+              .join('')
+          : '<p style="color:var(--muted);">Sin turnos en este período.</p>'
+      }
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0; color:var(--aqua-ink);">🏆 Tratamientos más pedidos</h3>
+      ${
+        topServices.length
+          ? topServices
+              .map(
+                ([name, qty]) => `
+                <div style="display:flex; justify-content:space-between; padding:0.55rem 0; border-bottom:1px solid var(--border); font-size:0.88rem;">
+                  <span>${escapeHtml(name)}</span>
+                  <span class="status-badge status-confirmado">${qty} reservas</span>
+                </div>`
+              )
+              .join('')
+          : '<p style="color:var(--muted);">Todavía no hay datos en este período.</p>'
+      }
+    </div>
+  `;
+
+  $('statsBottomGrid').innerHTML = `
+    <div class="card">
+      <h3 style="margin-top:0; color:var(--aqua-ink);">🛍️ Productos más vendidos</h3>
+      ${
+        topProducts.length
+          ? topProducts
+              .map(
+                ([name, qty]) => `
+                <div style="display:flex; justify-content:space-between; padding:0.55rem 0; border-bottom:1px solid var(--border); font-size:0.88rem;">
+                  <span>${escapeHtml(name)}</span>
+                  <span class="status-badge status-pagado">${qty} unid.</span>
+                </div>`
+              )
+              .join('')
+          : '<p style="color:var(--muted);">Sin ventas en tienda en este período.</p>'
+      }
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0; color:var(--aqua-ink);">💌 Clientas para reactivar (+45 días sin venir)</h3>
+      ${
+        inactiveClients.length
+          ? inactiveClients
+              .map((c) => {
+                const wa = cleanWhatsAppUrl(
+                  c.phone,
+                  `¡Hola ${c.full_name}! 🦋 Te extrañamos en Alma Estética. Tenemos un 10% OFF con el cupón ALMA10 en tu próximo turno o producto. ¿Te reservamos un lugar?`
+                );
+                return `
+                  <div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 0; border-bottom:1px solid var(--border); font-size:0.86rem;">
+                    <span><strong>${escapeHtml(c.full_name)}</strong> <small style="color:var(--muted);">(últ. turno ${c.lastDate})</small></span>
+                    <a href="${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">💬 Enviar promo</a>
+                  </div>`;
+              })
+              .join('')
+          : '<p style="color:var(--muted);">A medida que pasen los meses, acá te avisaremos qué clientas hace más de 45 días no reservan.</p>'
+      }
+    </div>
+  `;
 }
 
 // ---------- SERVICES ----------
@@ -621,7 +1135,7 @@ function openEquipmentModal(eq = null) {
   });
 }
 
-// ---------- PRODUCTS ----------
+// ---------- PRODUCTS & STOCK MOVEMENTS ----------
 function renderProducts() {
   $('productsTableWrap').innerHTML = `
     <table class="data-table">
@@ -629,7 +1143,7 @@ function renderProducts() {
         <tr>
           <th>Producto</th>
           <th>Categoría</th>
-          <th>Precio</th>
+          <th>Precio / Costo</th>
           <th>Stock</th>
           <th>Tipo</th>
           <th>Acciones</th>
@@ -637,8 +1151,10 @@ function renderProducts() {
       </thead>
       <tbody>
         ${state.products
-          .map(
-            (p) => `
+          .map((p) => {
+            const low = !p.is_voucher && Number(p.stock) <= Number(p.min_stock ?? 3);
+            const margin = Number(p.price || 0) - Number(p.cost_price || 0);
+            return `
             <tr>
               <td>
                 <div style="display:flex; align-items:center; gap:0.65rem;">
@@ -649,25 +1165,89 @@ function renderProducts() {
                   }
                   <div>
                     <strong>${escapeHtml(p.name)}</strong>
-                    <div style="font-size:0.78rem; color:var(--muted);">${escapeHtml((p.description || '').slice(0, 75))}</div>
+                    <div style="font-size:0.78rem; color:var(--muted);">${escapeHtml((p.description || '').slice(0, 70))}</div>
                   </div>
                 </div>
               </td>
               <td>${escapeHtml(p.category)}</td>
-              <td><strong>${formatARS(p.price)}</strong>${p.compare_price ? `<br/><small style="text-decoration:line-through; color:var(--muted);">${formatARS(p.compare_price)}</small>` : ''}</td>
-              <td><strong>${p.stock}</strong></td>
+              <td>
+                <strong>${formatARS(p.price)}</strong>
+                ${p.cost_price ? `<br/><small style="color:var(--muted);">Costo: ${formatARS(p.cost_price)} · Gan.: ${formatARS(margin)}</small>` : ''}
+              </td>
+              <td>
+                <strong style="color:${low ? 'var(--danger)' : 'var(--ink)'};">${p.stock}</strong>
+                ${low ? '<br/><span class="status-badge status-cancelado">Stock bajo</span>' : ''}
+              </td>
               <td>${p.is_voucher ? '<span class="status-badge status-pendiente">Voucher</span>' : '<span class="status-badge status-confirmado">Producto</span>'}</td>
               <td>
-                <div style="display:flex; gap:0.35rem;">
+                <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                  <button class="btn btn-aqua-soft btn-sm" data-stock-prod="${p.id}">± Stock</button>
                   <button class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
                   <button class="btn btn-outline btn-sm" data-del-prod="${p.id}" style="color:var(--danger);">🗑</button>
                 </div>
               </td>
-            </tr>`
-          )
+            </tr>`;
+          })
           .join('')}
       </tbody>
     </table>`;
+
+  const movWrap = $('stockMovementsWrap');
+  if (movWrap) {
+    movWrap.innerHTML = state.stockMovements.length
+      ? `<table class="data-table">
+          <thead><tr><th>Fecha</th><th>Producto</th><th>Movimiento</th><th>Motivo</th><th>Clienta / Ref</th></tr></thead>
+          <tbody>
+            ${state.stockMovements
+              .slice(0, 40)
+              .map(
+                (m) => `
+                <tr>
+                  <td><small>${escapeHtml(String(m.created_at || '').slice(0, 16).replace('T', ' '))}</small></td>
+                  <td><strong>${escapeHtml(m.product_name)}</strong></td>
+                  <td><strong style="color:${m.change_qty >= 0 ? 'var(--success)' : 'var(--danger)'};">${m.change_qty >= 0 ? '+' : ''}${m.change_qty}</strong></td>
+                  <td><span class="status-badge status-${m.reason === 'venta' ? 'confirmado' : 'pagado'}">${escapeHtml(m.reason)}</span></td>
+                  <td><small>${escapeHtml(m.client_name || m.notes || m.reference_code || '—')}</small></td>
+                </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>`
+      : '<div style="padding:1.25rem; color:var(--muted);">Aún no hay movimientos de stock registrados. Se registran solos con cada venta o reposición.</div>';
+  }
+}
+
+function openStockAdjustModal(prod) {
+  openModal(
+    `Ajustar Stock: ${prod.name}`,
+    `
+    <form id="stockAdjForm">
+      <p style="margin-top:0; color:var(--muted);">Stock actual: <strong>${prod.stock}</strong> unidades.</p>
+      <div class="form-grid">
+        <div class="form-field"><label>Tipo de movimiento</label>
+          <select id="saReason" class="input-control">
+            <option value="reposicion">Reposición (entra mercadería +)</option>
+            <option value="ajuste">Ajuste manual (+ o −)</option>
+            <option value="venta">Venta en local (sale −)</option>
+          </select>
+        </div>
+        <div class="form-field"><label>Cantidad *</label><input type="number" id="saQty" class="input-control" value="5" required /></div>
+      </div>
+      <div class="form-field"><label>Nota / Proveedor</label><input id="saNotes" class="input-control" placeholder="Ej: Reposición proveedor" /></div>
+      <button type="submit" class="btn btn-primary btn-block">Registrar Movimiento ✓</button>
+    </form>`
+  );
+
+  $('stockAdjForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const reason = $('saReason').value;
+    let qty = Number($('saQty').value);
+    if (reason === 'venta' && qty > 0) qty = -qty;
+    await db.adjustProductStock(prod, qty, reason, $('saNotes').value.trim());
+    closeModal();
+    toast('Stock actualizado y registrado en historial ✓');
+    await refreshAll();
+  });
 }
 
 function openProductModal(prod = null) {
@@ -682,8 +1262,12 @@ function openProductModal(prod = null) {
       <div class="form-field"><label>Nombre *</label><input id="pfName" class="input-control" value="${escapeHtml(prod?.name || '')}" required /></div>
       <div class="form-field"><label>Descripción</label><textarea id="pfDesc" class="input-control" rows="2">${escapeHtml(prod?.description || '')}</textarea></div>
       <div class="form-grid">
-        <div class="form-field"><label>Precio ($ ARS) *</label><input type="number" id="pfPrice" class="input-control" value="${prod?.price ?? 0}" min="0" required /></div>
+        <div class="form-field"><label>Precio venta ($ ARS) *</label><input type="number" id="pfPrice" class="input-control" value="${prod?.price ?? 0}" min="0" required /></div>
         <div class="form-field"><label>Precio anterior (tachado, opcional)</label><input type="number" id="pfCompare" class="input-control" value="${prod?.compare_price ?? ''}" min="0" /></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>Costo unitario ($ ARS, para estadísticas)</label><input type="number" id="pfCost" class="input-control" value="${prod?.cost_price ?? 0}" min="0" /></div>
+        <div class="form-field"><label>Alerta de stock mínimo</label><input type="number" id="pfMinStock" class="input-control" value="${prod?.min_stock ?? 3}" min="0" /></div>
       </div>
       <div class="form-field">
         <label>Foto del producto</label>
@@ -729,6 +1313,8 @@ function openProductModal(prod = null) {
       description: $('pfDesc').value.trim(),
       price: Number($('pfPrice').value),
       compare_price: $('pfCompare').value ? Number($('pfCompare').value) : null,
+      cost_price: Number($('pfCost')?.value) || 0,
+      min_stock: Number($('pfMinStock')?.value) || 3,
       stock: Number($('pfStock').value),
       image_url: imgUrl,
       is_voucher: $('pfVoucher').checked,
@@ -790,6 +1376,231 @@ function renderOrders() {
           .join('')}
       </tbody>
     </table>`;
+}
+
+// ---------- COURSES & BEFORE/AFTER GALLERY ----------
+function renderCoursesAndGallery() {
+  const gGrid = $('adminGalleryGrid');
+  if (gGrid) {
+    gGrid.innerHTML = state.gallery.length
+      ? state.gallery
+          .map(
+            (g) => `
+            <div class="ba-card">
+              <div class="ba-split">
+                <div class="ba-slot" style="height:130px;">
+                  ${g.before_image_url ? `<img src="${escapeHtml(g.before_image_url)}" />` : '<small style="color:var(--muted);">Sin foto Antes</small>'}
+                  <span class="ba-label">ANTES</span>
+                </div>
+                <div class="ba-slot" style="height:130px;">
+                  ${g.after_image_url ? `<img src="${escapeHtml(g.after_image_url)}" />` : '<small style="color:var(--aqua-deep);">Sin foto Después</small>'}
+                  <span class="ba-label after">DESPUÉS</span>
+                </div>
+              </div>
+              <div style="padding:0.9rem;">
+                <span class="service-cat-tag">${escapeHtml(g.category)}</span>
+                <strong style="display:block; margin-bottom:0.3rem;">${escapeHtml(g.title)}</strong>
+                <div style="display:flex; gap:0.4rem; margin-top:0.6rem;">
+                  <button class="btn btn-primary btn-sm" data-edit-gal="${g.id}">Subir fotos / Editar</button>
+                  <button class="btn btn-outline btn-sm" data-del-gal="${g.id}" style="color:var(--danger);">🗑</button>
+                </div>
+              </div>
+            </div>`
+          )
+          .join('')
+      : '<p style="color:var(--muted);">No hay casos Antes/Después cargados aún.</p>';
+  }
+
+  const cGrid = $('adminCoursesGrid');
+  if (cGrid) {
+    cGrid.innerHTML = state.courses.length
+      ? state.courses
+          .map(
+            (c) => `
+            <div class="card">
+              <span class="service-cat-tag">🎓 ${escapeHtml(c.modality)}</span>
+              <h4 style="margin:0.2rem 0; color:var(--aqua-ink);">${escapeHtml(c.title)}</h4>
+              <p style="font-size:0.84rem; color:var(--muted); margin:0 0 0.6rem;">${escapeHtml(c.description || '')}</p>
+              <div style="font-size:0.85rem; margin-bottom:0.8rem;"><strong>${formatARS(c.price)}</strong> · ${escapeHtml(c.duration_text)} · ${escapeHtml(c.next_date)}</div>
+              <div style="display:flex; gap:0.4rem;">
+                <button class="btn btn-outline btn-sm" data-edit-course="${c.id}">Editar</button>
+                <button class="btn btn-outline btn-sm" data-del-course="${c.id}" style="color:var(--danger);">🗑</button>
+              </div>
+            </div>`
+          )
+          .join('')
+      : '<p style="color:var(--muted);">No hay cursos cargados aún.</p>';
+  }
+}
+
+function openGalleryModal(item = null) {
+  openModal(
+    item ? 'Editar Antes y Después' : 'Nuevo Caso Antes y Después',
+    `
+    <form id="galleryForm">
+      <div class="form-grid">
+        <div class="form-field"><label>Título *</label><input id="gfTitle" class="input-control" value="${escapeHtml(item?.title || '')}" required placeholder="Ej: Lifting HIFU 25D" /></div>
+        <div class="form-field"><label>Categoría</label><input id="gfCat" class="input-control" value="${escapeHtml(item?.category || 'Tratamientos Faciales')}" /></div>
+      </div>
+      <div class="form-field"><label>Descripción del resultado</label><textarea id="gfDesc" class="input-control" rows="2">${escapeHtml(item?.description || '')}</textarea></div>
+      <div class="form-grid">
+        <div class="form-field">
+          <label>📷 Foto ANTES</label>
+          <input type="file" id="gfBeforeFile" class="input-control" accept="image/*" />
+          <input type="hidden" id="gfBeforeUrl" value="${escapeHtml(item?.before_image_url || '')}" />
+        </div>
+        <div class="form-field">
+          <label>✨ Foto DESPUÉS</label>
+          <input type="file" id="gfAfterFile" class="input-control" accept="image/*" />
+          <input type="hidden" id="gfAfterUrl" value="${escapeHtml(item?.after_image_url || '')}" />
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Guardar Caso ✓</button>
+    </form>`
+  );
+
+  $('galleryForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    let bUrl = $('gfBeforeUrl').value;
+    let aUrl = $('gfAfterUrl').value;
+    if ($('gfBeforeFile').files[0]) bUrl = await db.uploadImage($('gfBeforeFile').files[0], 'gallery');
+    if ($('gfAfterFile').files[0]) aUrl = await db.uploadImage($('gfAfterFile').files[0], 'gallery');
+    await db.saveGalleryItem({
+      id: item?.id,
+      title: $('gfTitle').value.trim(),
+      category: $('gfCat').value.trim(),
+      description: $('gfDesc').value.trim(),
+      before_image_url: bUrl,
+      after_image_url: aUrl,
+      featured: true,
+      active: true
+    });
+    closeModal();
+    toast('Caso Antes/Después guardado ✓');
+    await refreshAll();
+  });
+}
+
+function openCourseModal(course = null) {
+  openModal(
+    course ? 'Editar Curso / Taller' : 'Nuevo Curso / Taller',
+    `
+    <form id="courseForm">
+      <div class="form-field"><label>Título del curso *</label><input id="crsTitle" class="input-control" value="${escapeHtml(course?.title || '')}" required /></div>
+      <div class="form-field"><label>Subtítulo</label><input id="crsSub" class="input-control" value="${escapeHtml(course?.subtitle || '')}" /></div>
+      <div class="form-field"><label>Descripción / Temario</label><textarea id="crsDesc" class="input-control" rows="3">${escapeHtml(course?.description || '')}</textarea></div>
+      <div class="form-grid">
+        <div class="form-field"><label>Precio ($ ARS)</label><input type="number" id="crsPrice" class="input-control" value="${course?.price ?? 0}" min="0" /></div>
+        <div class="form-field"><label>Duración</label><input id="crsDur" class="input-control" value="${escapeHtml(course?.duration_text || '')}" placeholder="Ej: 2 horas intensivas" /></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>Modalidad / Lugar</label><input id="crsMod" class="input-control" value="${escapeHtml(course?.modality || 'Presencial · Sarmiento 407')}" /></div>
+        <div class="form-field"><label>Próxima fecha</label><input id="crsDate" class="input-control" value="${escapeHtml(course?.next_date || 'Inscripciones abiertas')}" /></div>
+      </div>
+      <div class="form-field">
+        <label>Foto de portada del curso (opcional)</label>
+        <input type="file" id="crsFile" class="input-control" accept="image/*" />
+        <input type="hidden" id="crsImgUrl" value="${escapeHtml(course?.image_url || '')}" />
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Guardar Curso ✓</button>
+    </form>`
+  );
+
+  $('courseForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    let img = $('crsImgUrl').value;
+    if ($('crsFile').files[0]) img = await db.uploadImage($('crsFile').files[0], 'courses');
+    await db.saveCourse({
+      id: course?.id,
+      title: $('crsTitle').value.trim(),
+      subtitle: $('crsSub').value.trim(),
+      description: $('crsDesc').value.trim(),
+      price: Number($('crsPrice').value),
+      duration_text: $('crsDur').value.trim(),
+      modality: $('crsMod').value.trim(),
+      next_date: $('crsDate').value.trim(),
+      image_url: img,
+      featured: true,
+      active: true
+    });
+    closeModal();
+    toast('Curso guardado ✓');
+    await refreshAll();
+  });
+}
+
+// ---------- COUPONS ----------
+function renderCoupons() {
+  const wrap = $('couponsTableWrap');
+  if (!wrap) return;
+  wrap.innerHTML = state.coupons.length
+    ? `<table class="data-table">
+        <thead><tr><th>Código</th><th>Descuento</th><th>Aplica a</th><th>Usos</th><th>Vencimiento</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>
+          ${state.coupons
+            .map(
+              (c) => `
+              <tr>
+                <td><strong style="color:var(--aqua-ink); letter-spacing:0.05em;">${escapeHtml(c.code)}</strong><br/><small style="color:var(--muted);">${escapeHtml(c.description || '')}</small></td>
+                <td><strong>${c.discount_percent}% OFF</strong></td>
+                <td>${c.applies_to === 'all' ? 'Turnos y Tienda' : c.applies_to === 'turnos' ? 'Solo Turnos' : 'Solo Tienda'}</td>
+                <td><strong>${c.used_count || 0}</strong>${c.max_uses ? ` / ${c.max_uses}` : ''}</td>
+                <td>${escapeHtml(c.expires_at || 'Sin vencimiento')}</td>
+                <td><span class="status-badge ${c.active ? 'status-pagado' : 'status-cancelado'}">${c.active ? 'Activo' : 'Pausado'}</span></td>
+                <td>
+                  <div style="display:flex; gap:0.35rem;">
+                    <button class="btn btn-outline btn-sm" data-toggle-coupon="${c.id}">${c.active ? 'Pausar' : 'Activar'}</button>
+                    <button class="btn btn-outline btn-sm" data-del-coupon="${c.id}" style="color:var(--danger);">🗑</button>
+                  </div>
+                </td>
+              </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>`
+    : '<div style="padding:1.5rem; color:var(--muted);">Aún no creaste cupones de descuento.</div>';
+}
+
+function openCouponModal() {
+  openModal(
+    'Crear Cupón de Descuento',
+    `
+    <form id="couponForm">
+      <div class="form-grid">
+        <div class="form-field"><label>Código *</label><input id="cpCode" class="input-control" required placeholder="Ej: VERANO15" style="text-transform:uppercase;" /></div>
+        <div class="form-field"><label>% de Descuento *</label><input type="number" id="cpPct" class="input-control" value="10" min="1" max="100" required /></div>
+      </div>
+      <div class="form-field"><label>Descripción interna</label><input id="cpDesc" class="input-control" placeholder="Ej: Promo historias de Instagram" /></div>
+      <div class="form-grid">
+        <div class="form-field"><label>Aplica a</label>
+          <select id="cpScope" class="input-control">
+            <option value="all">Turnos y Tienda</option>
+            <option value="turnos">Solo Turnos</option>
+            <option value="tienda">Solo Tienda</option>
+          </select>
+        </div>
+        <div class="form-field"><label>Límite de usos (opcional)</label><input type="number" id="cpMax" class="input-control" min="1" placeholder="Ilimitado" /></div>
+      </div>
+      <div class="form-field"><label>Fecha de vencimiento (opcional)</label><input type="date" id="cpExp" class="input-control" /></div>
+      <button type="submit" class="btn btn-primary btn-block">Crear Cupón ✓</button>
+    </form>`
+  );
+
+  $('couponForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await db.saveCoupon({
+      code: $('cpCode').value.trim().toUpperCase(),
+      description: $('cpDesc').value.trim(),
+      discount_percent: Number($('cpPct').value),
+      applies_to: $('cpScope').value,
+      max_uses: $('cpMax').value ? Number($('cpMax').value) : null,
+      expires_at: $('cpExp').value || null,
+      active: true
+    });
+    closeModal();
+    toast('Cupón creado ✓');
+    await refreshAll();
+  });
 }
 
 // ---------- PROFESSIONALS ----------
@@ -973,6 +1784,7 @@ function renderSettings() {
   $('setBank').value = s.transfer_bank || '';
   $('setMpLink').value = s.mp_payment_link || '';
   $('setDepositPct').value = s.deposit_percent ?? 30;
+  if ($('setBookingPolicy')) $('setBookingPolicy').value = s.booking_policy || '';
 
   const cloud = getCloudConfig();
   $('cloudUrl').value = cloud.url || '';
@@ -1037,6 +1849,24 @@ function bindAdminEvents() {
   $('addEquipmentBtn')?.addEventListener('click', () => openEquipmentModal());
   $('addProductBtn').addEventListener('click', () => openProductModal());
   $('addProfBtn').addEventListener('click', () => openProfModal());
+  $('addClientBtn')?.addEventListener('click', () => openClientFormModal());
+  $('addPackGlobalBtn')?.addEventListener('click', () => openNewPackModal());
+  $('addGalleryBtn')?.addEventListener('click', () => openGalleryModal());
+  $('addCourseBtn')?.addEventListener('click', () => openCourseModal());
+  $('addCouponBtn')?.addEventListener('click', openCouponModal);
+  $('filterTomorrowApptsBtn')?.addEventListener('click', () => {
+    state.apptDate = getTomorrowISO();
+    $('apptFilterDate').value = state.apptDate;
+    renderAppointments();
+  });
+  $('clientSearchInput')?.addEventListener('input', (e) => {
+    state.clientSearch = e.target.value;
+    renderClientsAndPacks();
+  });
+  $('statsPeriodSelect')?.addEventListener('change', (e) => {
+    state.statsPeriod = e.target.value;
+    renderStats();
+  });
   $('addReviewBtn')?.addEventListener('click', openAddReviewModal);
 
   $('brandLogoFile')?.addEventListener('change', (e) => {
@@ -1122,6 +1952,102 @@ function bindAdminEvents() {
       if (confirm('¿Eliminar este servicio?')) {
         await db.deleteService(delSrv.dataset.delSrv);
         toast('Servicio eliminado');
+        await refreshAll();
+      }
+      return;
+    }
+    const viewCli = e.target.closest('[data-view-client]');
+    if (viewCli) {
+      openClientDetailModal(viewCli.dataset.viewClient);
+      return;
+    }
+    const editCli = e.target.closest('[data-edit-client]');
+    if (editCli) {
+      const c = state.clients.find((x) => x.id === editCli.dataset.editClient);
+      if (c) openClientFormModal(c);
+      return;
+    }
+    const packInc = e.target.closest('[data-pack-inc]');
+    if (packInc) {
+      const pk = state.packs.find((x) => x.id === packInc.dataset.packInc);
+      if (pk) {
+        await db.saveClientPack({ ...pk, used_sessions: Number(pk.used_sessions) + 1 });
+        toast(`Sesión registrada (${pk.used_sessions + 1}/${pk.total_sessions}) ✓`);
+        closeModal();
+        await refreshAll();
+      }
+      return;
+    }
+    const packDec = e.target.closest('[data-pack-dec]');
+    if (packDec) {
+      const pk = state.packs.find((x) => x.id === packDec.dataset.packDec);
+      if (pk) {
+        await db.saveClientPack({ ...pk, used_sessions: Math.max(0, Number(pk.used_sessions) - 1) });
+        toast('Sesión descontada');
+        await refreshAll();
+      }
+      return;
+    }
+    const delPack = e.target.closest('[data-del-pack]');
+    if (delPack) {
+      if (confirm('¿Eliminar este pack?')) {
+        await db.deleteClientPack(delPack.dataset.delPack);
+        toast('Pack eliminado');
+        await refreshAll();
+      }
+      return;
+    }
+    const stockProd = e.target.closest('[data-stock-prod]');
+    if (stockProd) {
+      const p = state.products.find((x) => x.id === stockProd.dataset.stockProd);
+      if (p) openStockAdjustModal(p);
+      return;
+    }
+    const editGal = e.target.closest('[data-edit-gal]');
+    if (editGal) {
+      const g = state.gallery.find((x) => x.id === editGal.dataset.editGal);
+      if (g) openGalleryModal(g);
+      return;
+    }
+    const delGal = e.target.closest('[data-del-gal]');
+    if (delGal) {
+      if (confirm('¿Eliminar este caso Antes/Después?')) {
+        await db.deleteGalleryItem(delGal.dataset.delGal);
+        toast('Caso eliminado');
+        await refreshAll();
+      }
+      return;
+    }
+    const editCourse = e.target.closest('[data-edit-course]');
+    if (editCourse) {
+      const c = state.courses.find((x) => x.id === editCourse.dataset.editCourse);
+      if (c) openCourseModal(c);
+      return;
+    }
+    const delCourse = e.target.closest('[data-del-course]');
+    if (delCourse) {
+      if (confirm('¿Eliminar este curso?')) {
+        await db.deleteCourse(delCourse.dataset.delCourse);
+        toast('Curso eliminado');
+        await refreshAll();
+      }
+      return;
+    }
+    const toggleCoupon = e.target.closest('[data-toggle-coupon]');
+    if (toggleCoupon) {
+      const cp = state.coupons.find((x) => x.id === toggleCoupon.dataset.toggleCoupon);
+      if (cp) {
+        await db.saveCoupon({ ...cp, active: !cp.active });
+        toast(cp.active ? 'Cupón pausado' : 'Cupón activado');
+        await refreshAll();
+      }
+      return;
+    }
+    const delCoupon = e.target.closest('[data-del-coupon]');
+    if (delCoupon) {
+      if (confirm('¿Eliminar este cupón?')) {
+        await db.deleteCoupon(delCoupon.dataset.delCoupon);
+        toast('Cupón eliminado');
         await refreshAll();
       }
       return;
@@ -1230,7 +2156,8 @@ function bindAdminEvents() {
       transfer_holder: $('setHolder').value.trim(),
       transfer_bank: $('setBank').value.trim(),
       mp_payment_link: $('setMpLink').value.trim(),
-      deposit_percent: Number($('setDepositPct').value) || 30
+      deposit_percent: Number($('setDepositPct').value) || 30,
+      booking_policy: $('setBookingPolicy')?.value.trim() || ''
     });
     toast('Configuración guardada ✓');
     await refreshAll();

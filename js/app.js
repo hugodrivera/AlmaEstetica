@@ -13,6 +13,8 @@ const state = {
   services: [],
   products: [],
   equipment: [],
+  courses: [],
+  gallery: [],
   appointments: [],
   // Equipment state
   equipmentCategory: 'ALL',
@@ -26,12 +28,14 @@ const state = {
   selectedDate: '',
   selectedTime: '',
   bookingPayment: 'transferencia',
+  bookingCoupon: null,
   // Store state
   productCategory: 'ALL',
   productSearch: '',
   cart: JSON.parse(localStorage.getItem('alma_cart') || '[]'),
   checkoutPayment: 'transferencia',
-  checkoutDelivery: 'retiro'
+  checkoutDelivery: 'retiro',
+  storeCoupon: null
 };
 
 // ---------- Helpers ----------
@@ -332,8 +336,87 @@ function openEquipmentDetail(slug) {
   setView('equipo-detalle');
 }
 
+function renderGalleryCardHtml(g) {
+  return `
+    <article class="ba-card">
+      <div class="ba-split">
+        <div class="ba-slot">
+          ${
+            g.before_image_url
+              ? `<img src="${escapeHtml(g.before_image_url)}" alt="Antes - ${escapeHtml(g.title)}" loading="lazy" />`
+              : `<div style="text-align:center; padding:1rem; color:var(--muted);"><span style="font-size:1.7rem; display:block;">📷</span><small>Foto Antes<br/>(Subir en Admin)</small></div>`
+          }
+          <span class="ba-label">ANTES</span>
+        </div>
+        <div class="ba-slot">
+          ${
+            g.after_image_url
+              ? `<img src="${escapeHtml(g.after_image_url)}" alt="Después - ${escapeHtml(g.title)}" loading="lazy" />`
+              : `<div style="text-align:center; padding:1rem; color:var(--aqua-deep);"><span style="font-size:1.7rem; display:block;">✨</span><small>Foto Después<br/>(Subir en Admin)</small></div>`
+          }
+          <span class="ba-label after">DESPUÉS</span>
+        </div>
+      </div>
+      <div style="padding:1.15rem 1.25rem;">
+        <span class="service-cat-tag">${escapeHtml(g.category)}</span>
+        <h3 style="margin:0.15rem 0 0.4rem; color:var(--aqua-ink); font-size:1.12rem;">${escapeHtml(g.title)}</h3>
+        <p style="margin:0; font-size:0.87rem; color:var(--muted);">${escapeHtml(g.description || '')}</p>
+      </div>
+    </article>`;
+}
+
+function renderResultsAndCourses() {
+  const homePrev = $('homeGalleryPreview');
+  if (homePrev) {
+    const items = state.gallery.slice(0, 2);
+    homePrev.innerHTML = items.length
+      ? items.map(renderGalleryCardHtml).join('')
+      : '<div class="card" style="grid-column:1/-1; text-align:center; color:var(--muted);">Próximamente galería de resultados Antes y Después.</div>';
+  }
+
+  const gGrid = $('galleryGrid');
+  if (gGrid) {
+    gGrid.innerHTML = state.gallery.length
+      ? state.gallery.map(renderGalleryCardHtml).join('')
+      : '<div class="card" style="grid-column:1/-1; text-align:center; color:var(--muted);">Aún no hay casos cargados en la galería.</div>';
+  }
+
+  const cGrid = $('coursesGrid');
+  if (cGrid) {
+    cGrid.innerHTML = state.courses.length
+      ? state.courses
+          .map((c) => {
+            const wa = cleanWhatsAppUrl(
+              state.settings.whatsapp,
+              `¡Hola Alma Estética! Quiero info e inscripción para el curso "${c.title}" 🎓`
+            );
+            return `
+              <article class="equip-card">
+                ${c.image_url ? `<div class="equip-media"><img src="${escapeHtml(c.image_url)}" alt="${escapeHtml(c.title)}" loading="lazy" /></div>` : ''}
+                <div class="equip-body">
+                  <span class="service-cat-tag">🎓 ${escapeHtml(c.modality || 'Capacitación')}</span>
+                  <h3>${escapeHtml(c.title)}</h3>
+                  ${c.subtitle ? `<p class="equip-tagline">${escapeHtml(c.subtitle)}</p>` : ''}
+                  <p class="equip-summary">${escapeHtml(c.description || '')}</p>
+                  <div style="display:flex; flex-wrap:wrap; gap:0.75rem; font-size:0.84rem; color:var(--muted); margin-bottom:1rem;">
+                    ${c.duration_text ? `<span>⏱ ${escapeHtml(c.duration_text)}</span>` : ''}
+                    ${c.next_date ? `<span>📅 ${escapeHtml(c.next_date)}</span>` : ''}
+                  </div>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
+                    <strong class="service-price" style="font-size:1.25rem;">${formatARS(c.price)}</strong>
+                    <a href="${wa}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">💬 Inscribirme por WhatsApp</a>
+                  </div>
+                </div>
+              </article>`;
+          })
+          .join('')
+      : '<div class="card" style="grid-column:1/-1; text-align:center; color:var(--muted);">Consultanos por próximos cursos y talleres.</div>';
+  }
+}
+
 function renderHome() {
   renderEquipmentCatalog();
+  renderResultsAndCourses();
   // Featured Services
   const featured = state.services.filter((s) => s.featured).slice(0, 8);
   const fList = featured.length ? featured : state.services.slice(0, 8);
@@ -408,11 +491,14 @@ function renderHome() {
 
 // ---------- Booking Flow ----------
 function getBookingTotals() {
-  const totalPrice = state.selectedServices.reduce((acc, s) => acc + Number(s.price || 0), 0);
+  const subtotal = state.selectedServices.reduce((acc, s) => acc + Number(s.price || 0), 0);
+  const discountPct = state.bookingCoupon ? Number(state.bookingCoupon.discount_percent || 0) : 0;
+  const discountAmount = Math.round((subtotal * discountPct) / 100);
+  const totalPrice = Math.max(0, subtotal - discountAmount);
   const totalDuration = state.selectedServices.reduce((acc, s) => acc + Number(s.duration_min || 30), 0);
   const depositPct = Number(state.settings.deposit_percent || 30);
   const depositAmount = Math.round((totalPrice * depositPct) / 100);
-  return { totalPrice, totalDuration, depositPct, depositAmount };
+  return { subtotal, discountPct, discountAmount, totalPrice, totalDuration, depositPct, depositAmount };
 }
 
 function updateFloatingBookingBar() {
@@ -669,16 +755,21 @@ function renderTransferBoxHtml(amountToPay) {
 }
 
 function renderBookingCheckoutStep() {
-  const { totalPrice, totalDuration, depositPct, depositAmount } = getBookingTotals();
+  const { subtotal, discountPct, discountAmount, totalPrice, totalDuration, depositPct, depositAmount } = getBookingTotals();
   const prof =
     state.selectedProfessionalId === 'ANY'
       ? { name: 'Primer profesional disponible' }
       : state.professionals.find((p) => p.id === state.selectedProfessionalId) || { name: 'Equipo' };
 
   $('mpPayCardHint').textContent = `Aboná el total (${formatARS(totalPrice)}) o seña del ${depositPct}% (${formatARS(depositAmount)}) online.`;
+  if ($('bookingPolicyText')) {
+    $('bookingPolicyText').textContent =
+      state.settings.booking_policy ||
+      'Las reprogramaciones o cancelaciones se realizan avisando por WhatsApp con al menos 12 horas de anticipación.';
+  }
 
   $('bookingFinalSummary').innerHTML = `
-    <h3 style="margin-top:0; color:var(--teal-deep);">Resumen de tu turno</h3>
+    <h3 style="margin-top:0; color:var(--aqua-ink);">Resumen de tu turno</h3>
     <div style="font-size:0.9rem; display:grid; gap:0.45rem; margin-bottom:1rem; padding-bottom:1rem; border-bottom:1px solid var(--border);">
       <div><strong>📅 Día:</strong> ${escapeHtml(formatDateNice(state.selectedDate))}</div>
       <div><strong>🕒 Hora:</strong> ${escapeHtml(state.selectedTime)} hs (${formatDuration(totalDuration)})</div>
@@ -696,11 +787,19 @@ function renderBookingCheckoutStep() {
         )
         .join('')}
     </div>
-    <div style="display:flex; justify-content:space-between; padding-top:0.85rem; border-top:1px solid var(--border); font-size:1.1rem;">
+    ${
+      discountAmount > 0
+        ? `<div style="display:flex; justify-content:space-between; font-size:0.9rem; color:var(--success); margin-bottom:0.5rem;">
+            <span>🎟️ Cupón ${escapeHtml(state.bookingCoupon.code)} (-${discountPct}%)</span>
+            <strong>−${formatARS(discountAmount)}</strong>
+          </div>`
+        : ''
+    }
+    <div style="display:flex; justify-content:space-between; padding-top:0.85rem; border-top:1px solid var(--border); font-size:1.15rem;">
       <strong>Total</strong>
-      <strong style="color:var(--teal-deep);">${formatARS(totalPrice)}</strong>
+      <strong style="color:var(--aqua-ink);">${formatARS(totalPrice)}</strong>
     </div>
-    <small style="display:block; margin-top:0.4rem; color:var(--muted);">Seña sugerida (${depositPct}%): ${formatARS(depositAmount)}</small>
+    <small style="display:block; margin-top:0.4rem; color:var(--muted);">Seña sugerida (${depositPct}%): ${formatARS(depositAmount)}${discountAmount > 0 ? ` (Subtotal original: ${formatARS(subtotal)})` : ''}</small>
   `;
 
   updateBookingPaymentUI();
@@ -740,7 +839,7 @@ async function handleBookingSubmit(e) {
     return;
   }
 
-  const { totalPrice, totalDuration } = getBookingTotals();
+  const { discountAmount, totalPrice, totalDuration } = getBookingTotals();
   const startMin = parseMinutes(state.selectedTime);
   const endTime = minutesToHHMM(startMin + Math.max(15, totalDuration));
 
@@ -766,6 +865,8 @@ async function handleBookingSubmit(e) {
     })),
     total_duration_min: totalDuration,
     total_price: totalPrice,
+    coupon_code: state.bookingCoupon?.code || '',
+    discount_amount: discountAmount,
     appointment_date: state.selectedDate,
     start_time: state.selectedTime,
     end_time: endTime,
@@ -982,7 +1083,14 @@ function closeCart() {
 
 function openCheckoutModal() {
   closeCart();
-  const total = state.cart.reduce((acc, i) => acc + i.price * i.qty, 0);
+  state.storeCoupon = null;
+  const calcStoreTotals = () => {
+    const subtotal = state.cart.reduce((acc, i) => acc + i.price * i.qty, 0);
+    const pct = state.storeCoupon ? Number(state.storeCoupon.discount_percent || 0) : 0;
+    const discount = Math.round((subtotal * pct) / 100);
+    return { subtotal, pct, discount, total: Math.max(0, subtotal - discount) };
+  };
+  const { total } = calcStoreTotals();
   $('checkoutModalBody').innerHTML = `
     <form id="storeCheckoutForm">
       <div class="form-grid">
@@ -1020,14 +1128,39 @@ function openCheckoutModal() {
         <label>Notas (ej. nombre del agasajado si es Voucher)</label>
         <input type="text" id="coNotes" class="input-control" placeholder="Opcional" />
       </div>
+      <div class="form-field">
+        <label>🎟️ ¿Tenés un cupón de descuento?</label>
+        <div class="coupon-row">
+          <input type="text" id="coCouponInput" class="input-control" placeholder="Ej: ALMA10" style="text-transform:uppercase;" />
+          <button type="button" class="btn btn-outline btn-sm" id="applyCoCouponBtn">Aplicar</button>
+        </div>
+        <small id="coCouponMsg" style="color:var(--muted);"></small>
+      </div>
       <div id="coTransferInfo" class="transfer-box">${renderTransferBoxHtml(total)}</div>
       <div style="display:flex; justify-content:space-between; align-items:center; padding:0.75rem 0; border-top:1px solid var(--border); margin-bottom:0.85rem;">
         <strong>Total a abonar</strong>
-        <strong style="font-size:1.25rem; color:var(--teal-deep);">${formatARS(total)}</strong>
+        <strong id="coFinalTotal" style="font-size:1.25rem; color:var(--aqua-ink);">${formatARS(total)}</strong>
       </div>
       <button type="submit" class="btn btn-primary btn-block">Confirmar Pedido ✓</button>
     </form>
   `;
+
+  $('applyCoCouponBtn').addEventListener('click', async () => {
+    const code = $('coCouponInput').value.trim();
+    const valid = await db.validateCoupon(code, 'tienda');
+    if (valid) {
+      state.storeCoupon = valid;
+      const t = calcStoreTotals();
+      $('coCouponMsg').innerHTML = `<span style="color:var(--success); font-weight:700;">✓ Cupón ${escapeHtml(valid.code)} aplicado (-${valid.discount_percent}% · Ahorrás ${formatARS(t.discount)})</span>`;
+      $('coFinalTotal').textContent = formatARS(t.total);
+      $('coTransferInfo').innerHTML = renderTransferBoxHtml(t.total);
+    } else {
+      state.storeCoupon = null;
+      const t = calcStoreTotals();
+      $('coCouponMsg').innerHTML = '<span style="color:var(--danger);">Cupón inválido o vencido.</span>';
+      $('coFinalTotal').textContent = formatARS(t.total);
+    }
+  });
 
   $('coDelivery').addEventListener('change', (e) => {
     $('coAddressWrap').style.display = e.target.value === 'envio' ? 'flex' : 'none';
@@ -1041,7 +1174,10 @@ function openCheckoutModal() {
 
 async function handleStoreCheckoutSubmit(e) {
   e.preventDefault();
-  const total = state.cart.reduce((acc, i) => acc + i.price * i.qty, 0);
+  const subtotal = state.cart.reduce((acc, i) => acc + i.price * i.qty, 0);
+  const pct = state.storeCoupon ? Number(state.storeCoupon.discount_percent || 0) : 0;
+  const discount = Math.round((subtotal * pct) / 100);
+  const total = Math.max(0, subtotal - discount);
   const code = generateCode('PED');
   const order = {
     code,
@@ -1053,6 +1189,8 @@ async function handleStoreCheckoutSubmit(e) {
     notes: $('coNotes').value.trim(),
     items_json: state.cart,
     total_price: total,
+    coupon_code: state.storeCoupon?.code || '',
+    discount_amount: discount,
     payment_method: $('coPayment').value,
     payment_status: 'pendiente',
     status: 'nuevo'
@@ -1257,12 +1395,32 @@ function bindEvents() {
     state.selectedProfessionalId = 'ANY';
     state.selectedDate = getNextWorkingDateISO();
     state.selectedTime = '';
+    state.bookingCoupon = null;
+    if ($('bkCouponInput')) $('bkCouponInput').value = '';
+    if ($('bkCouponMsg')) $('bkCouponMsg').textContent = '';
     $('bookingConfirmForm').reset();
     renderServiceCatalog();
     goToBookingStep(1);
   };
   $('resetBookingBtn').addEventListener('click', resetBooking);
   $('newBookingAfterSuccess').addEventListener('click', resetBooking);
+
+  $('applyBkCouponBtn')?.addEventListener('click', async () => {
+    const code = $('bkCouponInput').value.trim();
+    try {
+      const valid = await db.validateCoupon(code, 'turnos');
+      if (valid) {
+        state.bookingCoupon = valid;
+        $('bkCouponMsg').innerHTML = `<span style="color:var(--success); font-weight:700;">✓ Cupón ${escapeHtml(valid.code)} aplicado (-${valid.discount_percent}%)</span>`;
+      } else {
+        state.bookingCoupon = null;
+        $('bkCouponMsg').innerHTML = '<span style="color:var(--danger);">Cupón inválido, vencido o no aplicable a turnos.</span>';
+      }
+      renderBookingCheckoutStep();
+    } catch (err) {
+      toast('Error validando cupón: ' + err.message);
+    }
+  });
 
   $('bookingConfirmForm').addEventListener('submit', handleBookingSubmit);
 
@@ -1280,18 +1438,22 @@ function bindEvents() {
 
 async function init() {
   await db.init();
-  const [settings, professionals, services, products, equipment] = await Promise.all([
+  const [settings, professionals, services, products, equipment, courses, gallery] = await Promise.all([
     db.getSettings(),
     db.getProfessionals(),
     db.getServices(),
     db.getProducts(),
-    db.getEquipment()
+    db.getEquipment(),
+    db.getCourses(),
+    db.getGallery()
   ]);
   state.settings = settings;
   state.professionals = professionals;
   state.services = services;
   state.products = products;
   state.equipment = equipment;
+  state.courses = courses;
+  state.gallery = gallery;
   state.selectedDate = getNextWorkingDateISO();
 
   applySettingsUI();

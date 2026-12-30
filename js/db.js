@@ -406,6 +406,8 @@ export const db = {
       description: String(prod.description || '').trim(),
       price: Number(prod.price) || 0,
       compare_price: prod.compare_price ? Number(prod.compare_price) : null,
+      cost_price: Number(prod.cost_price ?? 0),
+      min_stock: Number(prod.min_stock ?? 3),
       stock: Number(prod.stock ?? 0),
       image_url: prod.image_url || '',
       is_voucher: Boolean(prod.is_voucher),
@@ -582,6 +584,310 @@ export const db = {
     writeLocal('alma_v1_equipment', list);
   },
 
+  // ---------- CLIENTS (CRM) & SESSION PACKS ----------
+  async getClients() {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('clients').select('*').order('full_name');
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_clients', []);
+  },
+
+  async saveClient(client) {
+    const phoneNorm = String(client.phone || '').replace(/\D/g, '');
+    const payload = {
+      full_name: String(client.full_name || '').trim(),
+      phone: String(client.phone || '').trim(),
+      phone_normalized: phoneNorm || uid('tel'),
+      email: String(client.email || '').trim(),
+      birthdate: String(client.birthdate || '').trim(),
+      skin_type: String(client.skin_type || '').trim(),
+      allergies: String(client.allergies || '').trim(),
+      cosmetic_notes: String(client.cosmetic_notes || '').trim(),
+      updated_at: new Date().toISOString()
+    };
+    if (this.isCloud()) {
+      if (client.id) {
+        const { data, error } = await supabaseClient.from('clients').update(payload).eq('id', client.id).select().single();
+        if (error) throw new Error(error.message);
+        return data;
+      }
+      const { data, error } = await supabaseClient
+        .from('clients')
+        .upsert(payload, { onConflict: 'phone_normalized' })
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_clients', []);
+    if (client.id) {
+      const idx = list.findIndex((c) => c.id === client.id);
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], ...payload };
+        writeLocal('alma_v1_clients', list);
+        return list[idx];
+      }
+    }
+    const created = { id: uid('cli'), created_at: new Date().toISOString(), ...payload };
+    list.push(created);
+    writeLocal('alma_v1_clients', list);
+    return created;
+  },
+
+  async deleteClient(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('clients').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_clients', readLocal('alma_v1_clients', []).filter((c) => c.id !== id));
+  },
+
+  async getClientPacks() {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('client_packs').select('*').order('created_at', { ascending: false });
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_packs', []);
+  },
+
+  async saveClientPack(pack) {
+    const total = Math.max(1, Number(pack.total_sessions) || 10);
+    const used = Math.max(0, Math.min(total, Number(pack.used_sessions) || 0));
+    const status = pack.status === 'cancelado' ? 'cancelado' : used >= total ? 'completado' : 'activo';
+    const payload = {
+      client_id: pack.client_id || null,
+      client_name: String(pack.client_name || '').trim(),
+      client_phone: String(pack.client_phone || '').trim(),
+      pack_name: String(pack.pack_name || '').trim(),
+      total_sessions: total,
+      used_sessions: used,
+      notes: String(pack.notes || '').trim(),
+      status,
+      updated_at: new Date().toISOString()
+    };
+    if (this.isCloud()) {
+      if (pack.id) {
+        const { data, error } = await supabaseClient.from('client_packs').update(payload).eq('id', pack.id).select().single();
+        if (error) throw new Error(error.message);
+        return data;
+      }
+      const { data, error } = await supabaseClient.from('client_packs').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_packs', []);
+    if (pack.id) {
+      const idx = list.findIndex((p) => p.id === pack.id);
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], ...payload };
+        writeLocal('alma_v1_packs', list);
+        return list[idx];
+      }
+    }
+    const created = { id: uid('pack'), created_at: new Date().toISOString(), ...payload };
+    list.unshift(created);
+    writeLocal('alma_v1_packs', list);
+    return created;
+  },
+
+  async deleteClientPack(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('client_packs').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_packs', readLocal('alma_v1_packs', []).filter((p) => p.id !== id));
+  },
+
+  // ---------- STOCK MOVEMENTS ----------
+  async getStockMovements() {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient
+        .from('stock_movements')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(120);
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_stock_movs', []);
+  },
+
+  async adjustProductStock(product, deltaQty, reason = 'reposicion', notes = '') {
+    const newStock = Math.max(0, Number(product.stock || 0) + Number(deltaQty || 0));
+    await this.saveProduct({ ...product, stock: newStock });
+    const mov = {
+      product_id: product.id,
+      product_name: product.name,
+      change_qty: Number(deltaQty),
+      reason,
+      unit_cost: Number(product.cost_price || 0),
+      unit_price: Number(product.price || 0),
+      reference_code: 'ADMIN',
+      client_name: '',
+      notes: String(notes || '').trim()
+    };
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('stock_movements').insert(mov);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    const list = readLocal('alma_v1_stock_movs', []);
+    list.unshift({ id: uid('mov'), created_at: new Date().toISOString(), ...mov });
+    writeLocal('alma_v1_stock_movs', list);
+  },
+
+  // ---------- COUPONS ----------
+  async validateCoupon(code, scope = 'all') {
+    const clean = String(code || '').trim().toUpperCase();
+    if (!clean) return null;
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.rpc('validate_coupon', { p_code: clean, p_scope: scope });
+      if (error) throw new Error(error.message);
+      return Array.isArray(data) && data.length ? data[0] : null;
+    }
+    const list = readLocal('alma_v1_coupons', [{ code: 'ALMA10', description: '10% OFF bienvenida', discount_percent: 10, applies_to: 'all', active: true }]);
+    return list.find((c) => c.active && c.code.toUpperCase() === clean && (c.applies_to === 'all' || c.applies_to === scope)) || null;
+  },
+
+  async getCoupons() {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('coupons').select('*').order('created_at', { ascending: false });
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_coupons', []);
+  },
+
+  async saveCoupon(coupon) {
+    const payload = {
+      code: String(coupon.code || '').trim().toUpperCase().replace(/\s+/g, ''),
+      description: String(coupon.description || '').trim(),
+      discount_percent: Math.min(100, Math.max(1, Number(coupon.discount_percent) || 10)),
+      applies_to: coupon.applies_to || 'all',
+      max_uses: coupon.max_uses ? Number(coupon.max_uses) : null,
+      expires_at: coupon.expires_at || null,
+      active: coupon.active !== false
+    };
+    if (this.isCloud()) {
+      if (coupon.id) {
+        const { data, error } = await supabaseClient.from('coupons').update(payload).eq('id', coupon.id).select().single();
+        if (error) throw new Error(error.message);
+        return data;
+      }
+      const { data, error } = await supabaseClient.from('coupons').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_coupons', []);
+    list.unshift({ id: uid('cup'), used_count: 0, ...payload });
+    writeLocal('alma_v1_coupons', list);
+    return payload;
+  },
+
+  async deleteCoupon(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('coupons').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_coupons', readLocal('alma_v1_coupons', []).filter((c) => c.id !== id));
+  },
+
+  // ---------- COURSES & BEFORE/AFTER GALLERY ----------
+  async getCourses(includeInactive = false) {
+    if (this.isCloud()) {
+      let q = supabaseClient.from('courses').select('*').order('created_at', { ascending: false });
+      if (!includeInactive) q = q.eq('active', true);
+      const { data, error } = await q;
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_courses', []);
+  },
+
+  async saveCourse(course) {
+    const payload = {
+      title: String(course.title || '').trim(),
+      subtitle: String(course.subtitle || '').trim(),
+      description: String(course.description || '').trim(),
+      duration_text: String(course.duration_text || '').trim(),
+      modality: String(course.modality || 'Presencial en Concepción').trim(),
+      next_date: String(course.next_date || '').trim(),
+      price: Number(course.price) || 0,
+      image_url: course.image_url || '',
+      featured: course.featured !== false,
+      active: course.active !== false
+    };
+    if (this.isCloud()) {
+      if (course.id) {
+        const { data, error } = await supabaseClient.from('courses').update(payload).eq('id', course.id).select().single();
+        if (error) throw new Error(error.message);
+        return data;
+      }
+      const { data, error } = await supabaseClient.from('courses').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_courses', []);
+    list.unshift({ id: uid('crs'), ...payload });
+    writeLocal('alma_v1_courses', list);
+    return payload;
+  },
+
+  async deleteCourse(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('courses').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_courses', readLocal('alma_v1_courses', []).filter((c) => c.id !== id));
+  },
+
+  async getGallery(includeInactive = false) {
+    if (this.isCloud()) {
+      let q = supabaseClient.from('gallery_items').select('*').order('created_at', { ascending: false });
+      if (!includeInactive) q = q.eq('active', true);
+      const { data, error } = await q;
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_gallery', []);
+  },
+
+  async saveGalleryItem(item) {
+    const payload = {
+      title: String(item.title || '').trim(),
+      category: String(item.category || 'Tratamientos Faciales').trim(),
+      description: String(item.description || '').trim(),
+      before_image_url: item.before_image_url || '',
+      after_image_url: item.after_image_url || '',
+      featured: item.featured !== false,
+      active: item.active !== false
+    };
+    if (this.isCloud()) {
+      if (item.id) {
+        const { data, error } = await supabaseClient.from('gallery_items').update(payload).eq('id', item.id).select().single();
+        if (error) throw new Error(error.message);
+        return data;
+      }
+      const { data, error } = await supabaseClient.from('gallery_items').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_gallery', []);
+    list.unshift({ id: uid('gal'), ...payload });
+    writeLocal('alma_v1_gallery', list);
+    return payload;
+  },
+
+  async deleteGalleryItem(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('gallery_items').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_gallery', readLocal('alma_v1_gallery', []).filter((g) => g.id !== id));
+  },
+
   async updateOrder(id, patch) {
     if (this.isCloud()) {
       const { data, error } = await supabaseClient
@@ -610,9 +916,16 @@ export const db = {
       settings: await this.getSettings(),
       professionals: await this.getProfessionals(true),
       services: await this.getServices(true),
+      equipment: await this.getEquipment(true),
       products: await this.getProducts(true),
       appointments: await this.getAppointments(),
-      orders: await this.getOrders()
+      orders: await this.getOrders(),
+      clients: await this.getClients(),
+      client_packs: await this.getClientPacks(),
+      stock_movements: await this.getStockMovements(),
+      coupons: await this.getCoupons(),
+      courses: await this.getCourses(true),
+      gallery_items: await this.getGallery(true)
     };
   },
 

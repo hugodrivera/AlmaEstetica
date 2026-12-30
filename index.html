@@ -30,6 +30,7 @@
         <button class="nav-btn" data-nav="aparatologia">Aparatología</button>
         <button class="nav-btn" data-nav="turnos">Turnos Online</button>
         <button class="nav-btn" data-nav="tienda">Tienda &amp; Vouchers</button>
+        <button class="nav-btn" data-nav="resultados">Resultados &amp; Cursos</button>
         <button class="nav-btn" data-nav="contacto">Ubicación</button>
       </nav>
 
@@ -53,6 +54,7 @@
     <button class="nav-btn" data-nav="aparatologia">Equipos</button>
     <button class="nav-btn" data-nav="turnos">Turnos</button>
     <button class="nav-btn" data-nav="tienda">Tienda</button>
+    <button class="nav-btn" data-nav="resultados">Cursos</button>
     <button class="nav-btn" data-nav="contacto">Local</button>
   </nav>
 
@@ -150,6 +152,21 @@
             <button class="btn btn-outline btn-sm" data-nav="tienda">Ir a la tienda →</button>
           </div>
           <div class="grid-4" id="featuredProductsGrid"></div>
+        </div>
+      </div>
+
+      <!-- Resultados Reales & Cursos -->
+      <div class="section section-pastel">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-kicker">Resultados reales &amp; formación profesional</span>
+              <h2>Antes y Después · Cursos y Capacitaciones</h2>
+              <p>Mirá transformaciones reales de nuestras clientas y conocé nuestros talleres presenciales en Concepción.</p>
+            </div>
+            <button class="btn btn-primary btn-sm" data-nav="resultados">Ver galería y cursos →</button>
+          </div>
+          <div class="grid-2" id="homeGalleryPreview"></div>
         </div>
       </div>
 
@@ -319,6 +336,24 @@
 
                   <div id="bookingTransferBox" class="transfer-box"></div>
 
+                  <div class="form-field">
+                    <label for="bkCouponInput">🎟️ ¿Tenés un cupón de descuento?</label>
+                    <div class="coupon-row">
+                      <input type="text" id="bkCouponInput" class="input-control" placeholder="Ej: ALMA10" style="text-transform:uppercase;" />
+                      <button type="button" class="btn btn-outline btn-sm" id="applyBkCouponBtn">Aplicar</button>
+                    </div>
+                    <small id="bkCouponMsg" style="color:var(--muted);"></small>
+                  </div>
+
+                  <div class="policy-box">
+                    <strong style="color:var(--aqua-ink); display:block; margin-bottom:0.35rem;">📜 Política de seña y cancelación</strong>
+                    <p id="bookingPolicyText" style="margin:0 0 0.65rem; color:var(--muted);"></p>
+                    <label style="display:flex; align-items:flex-start; gap:0.5rem; font-weight:600; cursor:pointer;">
+                      <input type="checkbox" id="bkPolicyAccept" required style="margin-top:3px;" />
+                      <span>Leí y acepto la política de reserva y cancelación de Alma Estética.</span>
+                    </label>
+                  </div>
+
                   <div style="display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
                     <button type="button" class="btn btn-outline" id="backToStep3">← Cambiar horario</button>
                     <button type="submit" class="btn btn-primary" id="submitBookingBtn">Confirmar Reserva ✓</button>
@@ -370,6 +405,32 @@
             </div>
             <a href="https://meli.la/2JQzcZY" id="mlStoreLink" target="_blank" rel="noopener" class="btn btn-gold btn-sm">Ver perfil Mercado Libre ↗</a>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VISTA: RESULTADOS & CURSOS ===================== -->
+    <section id="view-resultados" class="view-panel">
+      <div class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-kicker">Resultados reales en Alma Estética</span>
+              <h2>Galería Antes y Después</h2>
+              <p>Cambios reales logrados con nuestros protocolos y tecnología estética.</p>
+            </div>
+            <button class="btn btn-primary btn-sm" data-nav="turnos">📅 Reservar evaluación</button>
+          </div>
+          <div class="grid-2" id="galleryGrid" style="margin-bottom: 3.25rem;"></div>
+
+          <div class="section-header">
+            <div>
+              <span class="section-kicker">Formación profesional</span>
+              <h2>Cursos y Capacitaciones</h2>
+              <p>Aprendé técnicas de estética y dermatocosmiatría con acompañamiento práctico en nuestro centro.</p>
+            </div>
+          </div>
+          <div class="grid-2" id="coursesGrid"></div>
         </div>
       </div>
     </section>

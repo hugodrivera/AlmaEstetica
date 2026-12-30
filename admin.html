@@ -50,10 +50,14 @@
 
       <button class="admin-nav-btn active" data-tab="dashboard">📊 Resumen</button>
       <button class="admin-nav-btn" data-tab="appointments">📅 Turnos</button>
+      <button class="admin-nav-btn" data-tab="clients">👥 Clientas y Packs</button>
+      <button class="admin-nav-btn" data-tab="stats">📈 Estadísticas y Caja</button>
       <button class="admin-nav-btn" data-tab="services">💆‍♀️ Servicios y Precios</button>
       <button class="admin-nav-btn" data-tab="equipment">✨ Aparatología</button>
-      <button class="admin-nav-btn" data-tab="products">🛍️ Tienda y Vouchers</button>
+      <button class="admin-nav-btn" data-tab="products">🛍️ Tienda y Stock</button>
       <button class="admin-nav-btn" data-tab="orders">📦 Pedidos</button>
+      <button class="admin-nav-btn" data-tab="courses-gallery">🎓 Cursos y Galería</button>
+      <button class="admin-nav-btn" data-tab="coupons">🎟️ Cupones</button>
       <button class="admin-nav-btn" data-tab="professionals">👩‍⚕️ Profesionales</button>
       <button class="admin-nav-btn" data-tab="branding">🎨 Fotos y Portada</button>
       <button class="admin-nav-btn" data-tab="settings">⚙️ Pagos y Nube</button>
@@ -96,9 +100,51 @@
             <option value="completado">Completado</option>
             <option value="cancelado">Cancelado</option>
           </select>
+          <button class="btn btn-aqua-soft btn-sm" id="filterTomorrowApptsBtn">⏰ Turnos de Mañana</button>
           <button class="btn btn-outline btn-sm" id="clearApptFilters">Ver todos</button>
         </div>
         <div class="table-wrap" id="appointmentsTableWrap"></div>
+      </section>
+
+      <!-- TAB: CLIENTS CRM & PACKS -->
+      <section id="tab-clients" class="admin-tab" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2>Clientas, Historial y Packs de Sesiones</h2>
+            <p>Ficha cosmetológica, historial completo de tratamientos y compras, y seguimiento de packs (ej. Sesión 4 de 10).</p>
+          </div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button class="btn btn-aqua-soft btn-sm" id="addPackGlobalBtn">+ Nuevo Pack de Sesiones</button>
+            <button class="btn btn-primary btn-sm" id="addClientBtn">+ Nueva Clienta</button>
+          </div>
+        </div>
+        <div class="search-bar">
+          <input type="search" id="clientSearchInput" class="input-control" placeholder="Buscar clienta por nombre, WhatsApp o notas..." />
+        </div>
+        <div class="table-wrap" id="clientsTableWrap" style="margin-bottom:1.5rem;"></div>
+        <div class="card">
+          <h3 style="margin-top:0; color:var(--aqua-ink);">📋 Packs Activos en Curso</h3>
+          <div class="grid-3" id="activePacksGrid"></div>
+        </div>
+      </section>
+
+      <!-- TAB: STATS & CAJA -->
+      <section id="tab-stats" class="admin-tab" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2>Estadísticas, Caja y Rendimiento</h2>
+            <p>Facturación de turnos y tienda, medios de pago, rendimiento por profesional y clientas para reactivar.</p>
+          </div>
+          <select id="statsPeriodSelect" class="input-control" style="max-width:210px;">
+            <option value="month">Este mes</option>
+            <option value="7d">Últimos 7 días</option>
+            <option value="today">Hoy</option>
+            <option value="all">Histórico total</option>
+          </select>
+        </div>
+        <div class="kpi-grid" id="statsKpiGrid"></div>
+        <div class="grid-2" id="statsDetailGrid" style="margin-bottom:1.35rem;"></div>
+        <div class="grid-2" id="statsBottomGrid"></div>
       </section>
 
       <!-- TAB: SERVICES -->
@@ -136,12 +182,16 @@
       <section id="tab-products" class="admin-tab" style="display:none;">
         <div class="section-header">
           <div>
-            <h2>Tienda de Productos y Gift Vouchers</h2>
-            <p>Cargá tus productos con foto, precio, oferta y stock en tiempo real.</p>
+            <h2>Tienda de Productos, Stock e Historial</h2>
+            <p>Cargá productos con foto, precio, costo, margen, alertas de stock bajo y movimientos de entradas/salidas.</p>
           </div>
           <button class="btn btn-primary btn-sm" id="addProductBtn">+ Nuevo Producto / Voucher</button>
         </div>
-        <div class="table-wrap" id="productsTableWrap"></div>
+        <div class="table-wrap" id="productsTableWrap" style="margin-bottom:1.5rem;"></div>
+        <div class="card">
+          <h3 style="margin-top:0; color:var(--aqua-ink);">📦 Historial de Movimientos de Stock y Ventas</h3>
+          <div class="table-wrap" id="stockMovementsWrap"></div>
+        </div>
       </section>
 
       <!-- TAB: ORDERS -->
@@ -153,6 +203,36 @@
           </div>
         </div>
         <div class="table-wrap" id="ordersTableWrap"></div>
+      </section>
+
+      <!-- TAB: COURSES & GALLERY -->
+      <section id="tab-courses-gallery" class="admin-tab" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2>Cursos y Galería Antes / Después</h2>
+            <p>Publicá tus talleres/capacitaciones y cargá pares de fotos Antes y Después reales.</p>
+          </div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button class="btn btn-aqua-soft btn-sm" id="addGalleryBtn">+ Nuevo Antes y Después</button>
+            <button class="btn btn-primary btn-sm" id="addCourseBtn">+ Nuevo Curso / Taller</button>
+          </div>
+        </div>
+        <h3 style="color:var(--aqua-ink); margin-bottom:0.85rem;">✨ Galería Antes y Después</h3>
+        <div class="grid-3" id="adminGalleryGrid" style="margin-bottom:2rem;"></div>
+        <h3 style="color:var(--aqua-ink); margin-bottom:0.85rem;">🎓 Cursos y Capacitaciones</h3>
+        <div class="grid-2" id="adminCoursesGrid"></div>
+      </section>
+
+      <!-- TAB: COUPONS -->
+      <section id="tab-coupons" class="admin-tab" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2>Cupones de Descuento (Instagram y Promos)</h2>
+            <p>Creá códigos promocionales para turnos o tienda y medí cuántas veces se usan.</p>
+          </div>
+          <button class="btn btn-primary btn-sm" id="addCouponBtn">+ Crear Cupón</button>
+        </div>
+        <div class="table-wrap" id="couponsTableWrap"></div>
       </section>
 
       <!-- TAB: PROFESSIONALS -->
@@ -257,6 +337,12 @@
               <div class="form-grid">
                 <div class="form-field"><label>Link de pago Mercado Pago (opcional)</label><input id="setMpLink" class="input-control" placeholder="https://mpago.la/..." /></div>
                 <div class="form-field"><label>% de Seña sugerida</label><input type="number" id="setDepositPct" class="input-control" min="0" max="100" /></div>
+              </div>
+              <hr style="border:none; border-top:1px solid var(--border); margin:1rem 0;" />
+              <h4 style="margin:0 0 0.75rem; color:var(--aqua-ink);">📜 Política de Seña y Cancelación</h4>
+              <div class="form-field">
+                <label>Texto que verán y aceptarán las clientas al confirmar turno</label>
+                <textarea id="setBookingPolicy" class="input-control" rows="3"></textarea>
               </div>
               <button type="submit" class="btn btn-primary btn-block">Guardar Configuración</button>
             </form>
