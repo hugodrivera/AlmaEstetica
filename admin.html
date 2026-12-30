@@ -76,7 +76,10 @@
             <h2>Resumen del negocio</h2>
             <p id="dashboardSubtitle">Vista rápida de hoy y accesos directos.</p>
           </div>
-          <button class="btn btn-primary btn-sm" id="quickNewApptBtn">+ Cargar Turno Manual</button>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button class="btn btn-gold btn-sm" id="openVoucherGenBtn">🎁 Crear Gift Voucher</button>
+            <button class="btn btn-primary btn-sm" id="quickNewApptBtn">+ Cargar Turno Manual</button>
+          </div>
         </div>
         <div class="kpi-grid" id="dashboardKpis"></div>
         <div class="grid-2" id="dashboardWidgets"></div>
@@ -86,24 +89,32 @@
       <section id="tab-appointments" class="admin-tab" style="display:none;">
         <div class="section-header">
           <div>
-            <h2>Agenda de Turnos</h2>
-            <p>Confirmá, reprogramá, marcá señas/pagos o enviá recordatorios por WhatsApp.</p>
+            <h2>Agenda de Turnos y Bloqueos</h2>
+            <p>Vista visual por profesional o lista, bloqueos de feriados/horarios, recordatorios y cuidados post-tratamiento.</p>
           </div>
-          <button class="btn btn-primary btn-sm" id="addManualApptBtn">+ Nuevo Turno</button>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" id="addBlockBtn">🚫 Bloquear Horario</button>
+            <button class="btn btn-primary btn-sm" id="addManualApptBtn">+ Nuevo Turno</button>
+          </div>
         </div>
-        <div class="search-bar">
-          <input type="date" id="apptFilterDate" class="input-control" style="max-width:200px;" />
-          <select id="apptFilterStatus" class="input-control" style="max-width:200px;">
+        <div class="search-bar" style="align-items:center;">
+          <div style="display:flex; gap:0.3rem; background:var(--white); padding:0.25rem; border-radius:999px; border:1px solid var(--aqua-border);">
+            <button class="nav-btn active" id="viewCalendarBtn" style="padding:0.4rem 0.85rem;">📅 Calendario</button>
+            <button class="nav-btn" id="viewListBtn" style="padding:0.4rem 0.85rem;">📋 Lista</button>
+          </div>
+          <input type="date" id="apptFilterDate" class="input-control" style="max-width:190px;" />
+          <select id="apptFilterStatus" class="input-control" style="max-width:180px;">
             <option value="ALL">Todos los estados</option>
             <option value="pendiente">Pendiente</option>
             <option value="confirmado">Confirmado</option>
             <option value="completado">Completado</option>
             <option value="cancelado">Cancelado</option>
           </select>
-          <button class="btn btn-aqua-soft btn-sm" id="filterTomorrowApptsBtn">⏰ Turnos de Mañana</button>
+          <button class="btn btn-aqua-soft btn-sm" id="filterTomorrowApptsBtn">⏰ Mañana</button>
           <button class="btn btn-outline btn-sm" id="clearApptFilters">Ver todos</button>
         </div>
-        <div class="table-wrap" id="appointmentsTableWrap"></div>
+        <div id="appointmentsCalendarWrap" style="margin-bottom:1.25rem;"></div>
+        <div class="table-wrap" id="appointmentsTableWrap" style="display:none;"></div>
       </section>
 
       <!-- TAB: CLIENTS CRM & PACKS -->
@@ -132,19 +143,26 @@
       <section id="tab-stats" class="admin-tab" style="display:none;">
         <div class="section-header">
           <div>
-            <h2>Estadísticas, Caja y Rendimiento</h2>
-            <p>Facturación de turnos y tienda, medios de pago, rendimiento por profesional y clientas para reactivar.</p>
+            <h2>Estadísticas, Caja Neta y Comisiones</h2>
+            <p>Ingresos, gastos del local, liquidación de comisiones por profesional y clientas para reactivar.</p>
           </div>
-          <select id="statsPeriodSelect" class="input-control" style="max-width:210px;">
-            <option value="month">Este mes</option>
-            <option value="7d">Últimos 7 días</option>
-            <option value="today">Hoy</option>
-            <option value="all">Histórico total</option>
-          </select>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+            <button class="btn btn-outline btn-sm" id="addExpenseBtn">− Cargar Gasto</button>
+            <select id="statsPeriodSelect" class="input-control" style="max-width:190px;">
+              <option value="month">Este mes</option>
+              <option value="7d">Últimos 7 días</option>
+              <option value="today">Hoy</option>
+              <option value="all">Histórico total</option>
+            </select>
+          </div>
         </div>
         <div class="kpi-grid" id="statsKpiGrid"></div>
         <div class="grid-2" id="statsDetailGrid" style="margin-bottom:1.35rem;"></div>
-        <div class="grid-2" id="statsBottomGrid"></div>
+        <div class="grid-2" id="statsBottomGrid" style="margin-bottom:1.35rem;"></div>
+        <div class="card">
+          <h3 style="margin-top:0; color:var(--aqua-ink);">💸 Gastos / Egresos del Período</h3>
+          <div class="table-wrap" id="expensesTableWrap"></div>
+        </div>
       </section>
 
       <!-- TAB: SERVICES -->

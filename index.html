@@ -35,6 +35,10 @@
       </nav>
 
       <div class="header-actions">
+        <button class="icon-pill" id="openPortalBtn" title="Consultar mis turnos y sesiones">
+          <span>🔍</span>
+          <span class="hide-sm">Mis Turnos</span>
+        </button>
         <button class="icon-pill" id="openCartBtn" aria-label="Abrir carrito">
           <span>🛍️</span>
           <span class="hide-sm">Carrito</span>
@@ -513,10 +517,30 @@
   <div class="modal-backdrop" id="checkoutModal">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 style="margin: 0; color: var(--teal-deep);">Finalizar compra</h3>
+        <h3 style="margin: 0; color: var(--aqua-ink);">Finalizar compra</h3>
         <button class="btn btn-ghost btn-sm" id="closeCheckoutModal">✕</button>
       </div>
       <div class="modal-body" id="checkoutModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Client Portal Modal (Mis Turnos y Packs) -->
+  <div class="modal-backdrop" id="portalModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 style="margin: 0; color: var(--aqua-ink);">🔍 Mis Turnos y Mis Sesiones</h3>
+        <button class="btn btn-ghost btn-sm" id="closePortalModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:0.88rem; color:var(--muted); margin-top:0;">
+          Ingresá tu número de <strong>WhatsApp</strong> o tu <strong>código de reserva</strong> (ej: <code>ALMA-XXXXX</code>) para ver tus próximos turnos y cuántas sesiones te quedan de tus packs.
+        </p>
+        <form id="portalSearchForm" class="coupon-row">
+          <input type="text" id="portalQueryInput" class="input-control" placeholder="Ej: 3815551234 o ALMA-XXXXX" required />
+          <button type="submit" class="btn btn-primary btn-sm">Buscar</button>
+        </form>
+        <div id="portalResultsBox"></div>
+      </div>
     </div>
   </div>
 

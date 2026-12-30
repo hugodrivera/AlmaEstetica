@@ -3,6 +3,7 @@
 // ============================================================================
 
 import { db } from './db.js';
+import { generateGiftVoucherPNG, generateReceiptPNG } from './voucher-generator.js';
 import {
   formatARS,
   formatDuration,
@@ -12,6 +13,33 @@ import {
   saveCloudConfig,
   clearCloudConfig
 } from './config.js';
+
+const POST_CARE_TEMPLATES = {
+  laser: {
+    label: '✨ Post-Depilación Láser',
+    text: '¡Hola {name}! 🦋 Gracias por venir a Alma Estética. Cuidados post Depilación Láser:\n• Evitá sol directo, cama solar y calor intenso por 48 hs.\n• Usá protector solar FPS 50+ en zonas expuestas.\n• Hidratá con gel de aloe vera o crema neutra.\n• No depiles con cera ni pinza entre sesiones (solo rasurado si necesitás).\n¡Cualquier duda escribinos!'
+  },
+  hifu: {
+    label: '💎 Post-HIFU 25D / Morpheus 8',
+    text: '¡Hola {name}! ✨ Cuidados después de tu sesión de HIFU / Morpheus 8:\n• Hidratá muy bien tu piel y tomá abundante agua.\n• Usá protector solar FPS 50+ todos los días.\n• Evitá sauna, calor directo y maquillaje pesado las primeras 24 hs.\n• Recordá que el tensado y colágeno siguen mejorando semana a semana. ¡Cualquier consulta estamos para vos!'
+  },
+  facial: {
+    label: '🧴 Post-Limpieza / Peeling Facial',
+    text: '¡Hola {name}! 🌸 Cuidados post tratamiento facial:\n• Aplicá protector solar FPS 50+ cada 3 hs.\n• Evitá exfoliantes, ácidos o maquillaje por 24 hs.\n• No toques ni retires pielcita si hubo peeling.\n• Mantené la piel fresca e hidratada. ¡Gracias por elegirnos!'
+  },
+  headspa: {
+    label: '💧 Post-Head Spa Coreano',
+    text: '¡Hola {name}! 💧 Esperamos que hayas disfrutado tu ritual de Head Spa Coreano.\n• Evitá lavar el cabello por 24 hs para que los activos sigan actuando.\n• Evitá planchita o calor extremo hoy.\n• Recomendamos repetir el ritual cada 30 días para mantener tu cuero cabelludo sano y brillante ✨'
+  },
+  corporal: {
+    label: '🌿 Post-Vela Slim / Corporales',
+    text: '¡Hola {name}! 🌿 Tips para potenciar tu sesión corporal:\n• Tomá al menos 2 litros de agua hoy para favorecer el drenaje.\n• Una caminata suave de 20–30 min potencia muchísimo los resultados.\n• Evitá comidas muy saladas hoy para reducir retención.\n¡Nos vemos en la próxima sesión!'
+  },
+  tattoo: {
+    label: '🎯 Post-Remoción de Tatuajes',
+    text: '¡Hola {name}! Cuidados post sesión de Remoción Láser:\n• Mantené la zona limpia, seca y aplicá crema cicatrizante recomendada.\n• No rasques ni quites costritas.\n• Cero sol directo y usá FPS 50+ cuando cicatrice.\n• Evitá pileta/sauna por 7 días. ¡Cualquier duda nos escribís!'
+  }
+};
 
 const state = {
   tab: 'dashboard',
@@ -28,11 +56,14 @@ const state = {
   coupons: [],
   courses: [],
   gallery: [],
+  blocks: [],
+  expenses: [],
+  apptViewMode: 'calendar',
   serviceSearch: '',
   serviceCat: 'ALL',
   clientSearch: '',
   statsPeriod: 'month',
-  apptDate: '',
+  apptDate: new Date().toISOString().slice(0, 10),
   apptStatus: 'ALL'
 };
 
@@ -78,7 +109,9 @@ async function refreshAll() {
     stockMovements,
     coupons,
     courses,
-    gallery
+    gallery,
+    blocks,
+    expenses
   ] = await Promise.all([
     db.getSettings(),
     db.getProfessionals(true),
@@ -92,7 +125,9 @@ async function refreshAll() {
     db.getStockMovements(),
     db.getCoupons(),
     db.getCourses(true),
-    db.getGallery(true)
+    db.getGallery(true),
+    db.getScheduleBlocks(),
+    db.getExpenses()
   ]);
   state.settings = settings;
   state.professionals = professionals;
@@ -107,6 +142,8 @@ async function refreshAll() {
   state.coupons = coupons;
   state.courses = courses;
   state.gallery = gallery;
+  state.blocks = blocks;
+  state.expenses = expenses;
 
   $('sidebarCloudStatus').textContent = db.isCloud() ? '☁️ Conectado a Supabase' : '💻 Modo Local';
 
@@ -233,19 +270,113 @@ function renderDashboard() {
   `;
 }
 
-// ---------- APPOINTMENTS ----------
+// ---------- APPOINTMENTS (CALENDAR COLUMNS + LIST + BLOCKS + POST-CARE) ----------
 function renderAppointments() {
+  const calWrap = $('appointmentsCalendarWrap');
+  const listWrap = $('appointmentsTableWrap');
+  if ($('apptFilterDate') && state.apptDate && $('apptFilterDate').value !== state.apptDate) {
+    $('apptFilterDate').value = state.apptDate;
+  }
+
+  $('viewCalendarBtn')?.classList.toggle('active', state.apptViewMode === 'calendar');
+  $('viewListBtn')?.classList.toggle('active', state.apptViewMode === 'list');
+
   let list = [...state.appointments];
   if (state.apptDate) list = list.filter((a) => a.appointment_date === state.apptDate);
   if (state.apptStatus !== 'ALL') list = list.filter((a) => a.status === state.apptStatus);
 
+  if (state.apptViewMode === 'calendar') {
+    calWrap.style.display = 'block';
+    listWrap.style.display = 'none';
+    const day = state.apptDate || new Date().toISOString().slice(0, 10);
+    const dayAppts = state.appointments.filter((a) => a.appointment_date === day && (state.apptStatus === 'ALL' || a.status === state.apptStatus));
+    const dayBlocks = state.blocks.filter((b) => b.block_date === day);
+    const wholeBlocks = dayBlocks.filter((b) => !b.professional_id);
+
+    const bannerHtml = wholeBlocks.length
+      ? wholeBlocks
+          .map(
+            (b) => `
+            <div class="cal-event block" style="margin-bottom:0.85rem; display:flex; justify-content:space-between; align-items:center;">
+              <div><strong>🚫 Bloqueo general del local:</strong> ${escapeHtml(b.start_time)} – ${escapeHtml(b.end_time)} · ${escapeHtml(b.reason)}</div>
+              <button class="btn btn-outline btn-sm" data-del-block="${b.id}" style="color:var(--danger);">Quitar</button>
+            </div>`
+          )
+          .join('')
+      : '';
+
+    const cols = state.professionals.map((p) => {
+      const pAppts = dayAppts.filter((a) => a.professional_id === p.id || a.professional_name.startsWith(p.name));
+      const pBlocks = dayBlocks.filter((b) => b.professional_id === p.id);
+      const events = [
+        ...pAppts.map((a) => ({ sort: a.start_time, kind: 'appt', data: a })),
+        ...pBlocks.map((b) => ({ sort: b.start_time, kind: 'block', data: b }))
+      ].sort((x, y) => String(x.sort).localeCompare(String(y.sort)));
+
+      return `
+        <div class="cal-col">
+          <div class="cal-col-head">
+            <div>
+              <strong style="color:var(--aqua-ink);">${escapeHtml(p.name)}</strong>
+              <div style="font-size:0.75rem; color:var(--muted);">${escapeHtml(p.start_hour || '08:00')} – ${escapeHtml(p.end_hour || '20:00')}</div>
+            </div>
+            <span class="status-badge status-confirmado">${pAppts.length}</span>
+          </div>
+          <div class="cal-col-body">
+            ${
+              events.length
+                ? events
+                    .map((ev) => {
+                      if (ev.kind === 'block') {
+                        const b = ev.data;
+                        return `
+                          <div class="cal-event block">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                              <strong>🚫 ${escapeHtml(b.start_time)} – ${escapeHtml(b.end_time)}</strong>
+                              <button class="btn btn-ghost btn-sm" data-del-block="${b.id}" style="padding:2px 6px; color:var(--danger);">✕</button>
+                            </div>
+                            <small>${escapeHtml(b.reason)}</small>
+                          </div>`;
+                      }
+                      const a = ev.data;
+                      return `
+                        <div class="cal-event ${escapeHtml(a.status)}">
+                          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.35rem;">
+                            <strong>${escapeHtml(a.start_time)} – ${escapeHtml(a.end_time)}</strong>
+                            <span class="status-badge status-${escapeHtml(a.status)}">${escapeHtml(a.status)}</span>
+                          </div>
+                          <div style="font-weight:700; margin:2px 0;">${escapeHtml(a.client_name)}</div>
+                          <div style="font-size:0.78rem; color:var(--muted);">${(a.services_json || []).map((s) => escapeHtml(s.name)).join(', ')}</div>
+                          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.45rem; gap:0.3rem; flex-wrap:wrap;">
+                            <strong style="color:var(--aqua-ink);">${formatARS(a.total_price)}</strong>
+                            <div style="display:flex; gap:0.25rem;">
+                              <button class="btn btn-outline btn-sm" style="padding:3px 7px;" data-postcare-appt="${a.id}" title="Enviar cuidados post-tratamiento">📲</button>
+                              <button class="btn btn-outline btn-sm" style="padding:3px 7px;" data-receipt-appt="${a.id}" title="Descargar comprobante">🧾</button>
+                            </div>
+                          </div>
+                        </div>`;
+                    })
+                    .join('')
+                : `<div style="text-align:center; padding:1.5rem 0.5rem; color:var(--muted); font-size:0.83rem;">Agenda libre el ${day}</div>`
+            }
+          </div>
+        </div>`;
+    });
+
+    calWrap.innerHTML = `${bannerHtml}<div class="cal-grid">${cols.join('')}</div>`;
+    return;
+  }
+
+  calWrap.style.display = 'none';
+  listWrap.style.display = 'block';
+
   if (!list.length) {
-    $('appointmentsTableWrap').innerHTML =
+    listWrap.innerHTML =
       '<div style="padding:2rem; text-align:center; color:var(--muted);">No hay turnos para los filtros seleccionados.</div>';
     return;
   }
 
-  $('appointmentsTableWrap').innerHTML = `
+  listWrap.innerHTML = `
     <table class="data-table">
       <thead>
         <tr>
@@ -288,8 +419,10 @@ function renderAppointments() {
                   </select>
                 </td>
                 <td>
-                  <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
-                    <a href="${waUrl}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" title="Enviar recordatorio WhatsApp">💬</a>
+                  <div style="display:flex; gap:0.3rem; flex-wrap:wrap;">
+                    <a href="${waUrl}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" title="Recordatorio WhatsApp">💬</a>
+                    <button class="btn btn-aqua-soft btn-sm" data-postcare-appt="${a.id}" title="Cuidados post-tratamiento">📲</button>
+                    <button class="btn btn-outline btn-sm" data-receipt-appt="${a.id}" title="Descargar comprobante PNG">🧾</button>
                     <button class="btn btn-outline btn-sm" data-del-appt="${a.id}" style="color:var(--danger);">🗑</button>
                   </div>
                 </td>
@@ -298,6 +431,100 @@ function renderAppointments() {
           .join('')}
       </tbody>
     </table>`;
+}
+
+function openBlockModal() {
+  const day = state.apptDate || new Date().toISOString().slice(0, 10);
+  openModal(
+    '🚫 Bloquear Horario / Feriado / Vacaciones',
+    `
+    <form id="blockForm">
+      <div class="form-field">
+        <label>¿A quién aplica el bloqueo?</label>
+        <select id="blkProf" class="input-control">
+          <option value="ALL">Todo el local (feriado / cierre)</option>
+          ${state.professionals.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-field"><label>Fecha *</label><input type="date" id="blkDate" class="input-control" value="${day}" required /></div>
+      <div class="form-grid">
+        <div class="form-field"><label>Desde *</label><input type="time" id="blkStart" class="input-control" value="08:00" required /></div>
+        <div class="form-field"><label>Hasta *</label><input type="time" id="blkEnd" class="input-control" value="20:00" required /></div>
+      </div>
+      <div class="form-field"><label>Motivo</label><input id="blkReason" class="input-control" placeholder="Ej: Feriado / Almuerzo / Capacitación" value="Horario bloqueado" /></div>
+      <button type="submit" class="btn btn-primary btn-block">Guardar Bloqueo ✓</button>
+    </form>`
+  );
+
+  $('blockForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const profVal = $('blkProf').value;
+    const prof = profVal === 'ALL' ? null : state.professionals.find((p) => p.id === profVal);
+    await db.saveScheduleBlock({
+      professional_id: prof ? prof.id : null,
+      professional_name: prof ? prof.name : 'Todo el local',
+      block_date: $('blkDate').value,
+      start_time: $('blkStart').value,
+      end_time: $('blkEnd').value,
+      reason: $('blkReason').value.trim()
+    });
+    closeModal();
+    toast('Horario bloqueado en la agenda online ✓');
+    await refreshAll();
+  });
+}
+
+function openPostCareModal(appt) {
+  openModal(
+    `📲 Cuidados Post-Tratamiento — ${appt.client_name}`,
+    `
+    <p style="font-size:0.86rem; color:var(--muted); margin-top:0;">Elegí la plantilla para abrir WhatsApp con las recomendaciones listas para enviar:</p>
+    <div style="display:grid; gap:0.65rem;">
+      ${Object.entries(POST_CARE_TEMPLATES)
+        .map(([key, tpl]) => {
+          const msg = tpl.text.replace('{name}', appt.client_name);
+          const url = cleanWhatsAppUrl(appt.client_phone, msg);
+          return `<a href="${url}" target="_blank" rel="noopener" class="btn btn-outline btn-block" style="justify-content:space-between;"><span>${tpl.label}</span><span>Enviar WhatsApp ↗</span></a>`;
+        })
+        .join('')}
+    </div>`
+  );
+}
+
+function openVoucherGeneratorModal(prefill = {}) {
+  const in60 = new Date();
+  in60.setDate(in60.getDate() + 60);
+  const defaultExp = in60.toLocaleDateString('es-AR');
+  openModal(
+    '🎁 Generador de Gift Voucher (PNG para WhatsApp)',
+    `
+    <form id="voucherGenForm">
+      <div class="form-grid">
+        <div class="form-field"><label>Para (quien recibe el regalo) *</label><input id="vgRecipient" class="input-control" required value="${escapeHtml(prefill.recipient || '')}" placeholder="Ej: Sofía Martínez" /></div>
+        <div class="form-field"><label>De parte de (opcional)</label><input id="vgSender" class="input-control" value="${escapeHtml(prefill.sender || '')}" placeholder="Ej: Tu familia / Lucía" /></div>
+      </div>
+      <div class="form-field"><label>Tratamiento o Monto del regalo *</label><input id="vgGift" class="input-control" required value="${escapeHtml(prefill.giftText || 'Experiencia Head Spa Coreano Premium')}" /></div>
+      <div class="form-grid">
+        <div class="form-field"><label>Código único</label><input id="vgCode" class="input-control" value="${escapeHtml(prefill.code || generateCode('GIFT'))}" /></div>
+        <div class="form-field"><label>Válido hasta</label><input id="vgValid" class="input-control" value="${defaultExp}" /></div>
+      </div>
+      <button type="submit" class="btn btn-gold btn-block">⬇ Descargar Gift Voucher HD (.png)</button>
+    </form>`
+  );
+
+  $('voucherGenForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await generateGiftVoucherPNG({
+      recipient: $('vgRecipient').value.trim(),
+      sender: $('vgSender').value.trim(),
+      giftText: $('vgGift').value.trim(),
+      code: $('vgCode').value.trim(),
+      validUntil: $('vgValid').value.trim(),
+      settings: state.settings
+    });
+    toast('Gift Voucher descargado en HD 🎁');
+    closeModal();
+  });
 }
 
 function openManualApptModal() {
@@ -555,7 +782,7 @@ function openNewPackModal(preClient = null) {
   });
 }
 
-function openClientDetailModal(clientId) {
+async function openClientDetailModal(clientId) {
   const c = state.clients.find((x) => x.id === clientId);
   if (!c) return;
   const { appts, orders, packs } = getClientHistory(c);
@@ -563,10 +790,17 @@ function openClientDetailModal(clientId) {
     appts.filter((a) => a.status !== 'cancelado').reduce((acc, a) => acc + Number(a.total_price || 0), 0) +
     orders.filter((o) => o.status !== 'cancelado').reduce((acc, o) => acc + Number(o.total_price || 0), 0);
 
-  openModal(
-    `Ficha de ${c.full_name}`,
-    `
-    <div style="display:grid; gap:1rem;">
+  openModal(`Ficha de ${c.full_name}`, '<p style="color:var(--muted);">Cargando evolución clínica y consentimientos...</p>');
+
+  const [progress, consents] = await Promise.all([
+    db.getClientProgress(c.id),
+    db.getClientConsents(c.id)
+  ]);
+
+  const photosOnly = progress.filter((p) => p.signed_url);
+
+  $('adminModalBody').innerHTML = `
+    <div style="display:grid; gap:1.15rem;">
       <div style="background:var(--aqua-mist); border:1px solid var(--aqua-border); border-radius:var(--radius-sm); padding:0.9rem; font-size:0.88rem;">
         <div><strong>📱 WhatsApp:</strong> ${escapeHtml(c.phone)} ${c.email ? `· <strong>Email:</strong> ${escapeHtml(c.email)}` : ''}</div>
         <div><strong>🧴 Tipo de piel:</strong> ${escapeHtml(c.skin_type || 'Sin especificar')} · <strong>⚠️ Alergias:</strong> ${escapeHtml(c.allergies || 'Ninguna')}</div>
@@ -574,9 +808,71 @@ function openClientDetailModal(clientId) {
         <div style="margin-top:0.5rem; color:var(--aqua-ink);"><strong>💰 Total invertido histórico:</strong> ${formatARS(totalSpent)}</div>
       </div>
 
+      <!-- PROGRESO FOTOGRÁFICO PRIVADO -->
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.55rem;">
+          <h4 style="margin:0; color:var(--aqua-ink);">📸 Progreso Clínico y Fotos Privadas (${progress.length})</h4>
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+            ${photosOnly.length >= 2 ? `<button class="btn btn-outline btn-sm" id="modalComparePhotosBtn">🔍 Comparar Fotos</button>` : ''}
+            <button class="btn btn-primary btn-sm" id="modalAddProgressBtn">+ Evolución / Foto</button>
+          </div>
+        </div>
+        ${
+          progress.length
+            ? `<div style="display:grid; gap:0.65rem;">
+                ${progress
+                  .map(
+                    (pr) => `
+                    <div style="border:1px solid var(--aqua-border); border-radius:12px; padding:0.75rem; display:flex; gap:0.85rem; align-items:flex-start;">
+                      ${
+                        pr.signed_url
+                          ? `<img src="${escapeHtml(pr.signed_url)}" alt="Progreso" style="width:76px; height:76px; border-radius:10px; object-fit:cover; border:1px solid var(--aqua-border); flex-shrink:0;" />`
+                          : `<div style="width:76px; height:76px; border-radius:10px; background:var(--aqua-soft); display:flex; align-items:center; justify-content:center; flex-shrink:0;">📋</div>`
+                      }
+                      <div style="flex:1; font-size:0.83rem;">
+                        <strong>Sesión #${pr.session_number} · ${escapeHtml(pr.treatment_name)}</strong> <small style="color:var(--muted);">(${escapeHtml(pr.session_date)})</small>
+                        ${pr.zone ? `<div><strong>Zona:</strong> ${escapeHtml(pr.zone)}</div>` : ''}
+                        ${pr.measurements ? `<div><strong>Medidas:</strong> ${escapeHtml(pr.measurements)}</div>` : ''}
+                        ${pr.device_params ? `<div><strong>Parámetros equipo:</strong> ${escapeHtml(pr.device_params)}</div>` : ''}
+                        ${pr.notes ? `<div style="color:var(--muted);">${escapeHtml(pr.notes)}</div>` : ''}
+                      </div>
+                      <button class="btn btn-ghost btn-sm" data-del-progress="${pr.id}" data-client-id="${c.id}" style="color:var(--danger);">🗑</button>
+                    </div>`
+                  )
+                  .join('')}
+              </div>`
+            : '<small style="color:var(--muted);">Aún no hay fotos ni registros de evolución cargados (son 100% privados del consultorio).</small>'
+        }
+      </div>
+
+      <!-- ANAMNESIS Y CONSENTIMIENTOS FIRMADOS -->
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.5rem;">
+          <h4 style="margin:0; color:var(--aqua-ink);">📋 Anamnesis y Consentimientos Firmados (${consents.length})</h4>
+          <button class="btn btn-aqua-soft btn-sm" id="modalAddConsentBtn">+ Firmar Consentimiento</button>
+        </div>
+        ${
+          consents.length
+            ? consents
+                .map(
+                  (cn) => `
+                  <div style="border:1px solid var(--aqua-border); border-radius:10px; padding:0.65rem 0.85rem; margin-bottom:0.5rem; display:flex; justify-content:space-between; align-items:center; gap:0.75rem; font-size:0.83rem;">
+                    <div>
+                      <strong>${escapeHtml(cn.treatment_category)}</strong> · DNI: ${escapeHtml(cn.client_dni || '-')}
+                      <div style="color:var(--muted);">Firmado el ${escapeHtml(String(cn.signed_at || '').slice(0, 10))} · Fotos autorizadas: <strong>${cn.answers_json?.autoriza_fotos ? 'Sí' : 'No'}</strong></div>
+                    </div>
+                    ${cn.signature_data_url ? `<img src="${escapeHtml(cn.signature_data_url)}" style="height:38px; border:1px solid var(--border); border-radius:6px; background:#fff;" />` : ''}
+                  </div>`
+                )
+                .join('')
+            : '<small style="color:var(--muted);">Sin consentimientos firmados todavía.</small>'
+        }
+      </div>
+
+      <!-- PACKS DE SESIONES -->
       <div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-          <h4 style="margin:0; color:var(--aqua-ink);">📋 Packs de Sesiones (${packs.length})</h4>
+          <h4 style="margin:0; color:var(--aqua-ink);">🗓 Packs de Sesiones (${packs.length})</h4>
           <button class="btn btn-aqua-soft btn-sm" id="modalAddPackForClient">+ Agregar Pack</button>
         </div>
         ${
@@ -630,10 +926,213 @@ function openClientDetailModal(clientId) {
             : '<small style="color:var(--muted);">Sin compras en tienda registradas.</small>'
         }
       </div>
-    </div>`
-  );
+    </div>`;
 
   $('modalAddPackForClient')?.addEventListener('click', () => openNewPackModal(c));
+  $('modalAddProgressBtn')?.addEventListener('click', () => openAddProgressModal(c, progress.length + 1));
+  $('modalAddConsentBtn')?.addEventListener('click', () => openConsentModal(c));
+  $('modalComparePhotosBtn')?.addEventListener('click', () => openComparePhotosModal(c, photosOnly));
+}
+
+function openAddProgressModal(client, nextSessionNum = 1) {
+  const today = new Date().toISOString().slice(0, 10);
+  openModal(
+    `📸 Registrar Progreso — ${client.full_name}`,
+    `
+    <form id="progressForm">
+      <div class="form-grid">
+        <div class="form-field"><label>Fecha *</label><input type="date" id="pgDate" class="input-control" value="${today}" required /></div>
+        <div class="form-field"><label>Número de sesión *</label><input type="number" id="pgNum" class="input-control" value="${nextSessionNum}" min="1" required /></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>Tratamiento *</label><input id="pgTreat" class="input-control" required placeholder="Ej: HIFU 25D / Vela Slim" /></div>
+        <div class="form-field"><label>Zona tratada</label><input id="pgZone" class="input-control" placeholder="Ej: Papada / Abdomen" /></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>Medidas (opcional, cm)</label><input id="pgMeas" class="input-control" placeholder="Ej: Cintura 78 cm · Cadera 98 cm" /></div>
+        <div class="form-field"><label>Parámetros del equipo</label><input id="pgParams" class="input-control" placeholder="Ej: Láser 14J / HIFU 4.5mm" /></div>
+      </div>
+      <div class="form-field"><label>Foto privada de evolución (solo visible en Admin)</label><input type="file" id="pgPhoto" class="input-control" accept="image/*" /></div>
+      <div class="form-field"><label>Observaciones clínicas</label><textarea id="pgNotes" class="input-control" rows="2" placeholder="Reacción de la piel, evolución, próximos pasos..."></textarea></div>
+      <button type="submit" class="btn btn-primary btn-block" id="pgSubmitBtn">Guardar Evolución Privada ✓</button>
+    </form>`
+  );
+
+  $('progressForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('pgSubmitBtn').disabled = true;
+    $('pgSubmitBtn').textContent = 'Subiendo foto segura...';
+    try {
+      let photoPath = '';
+      const f = $('pgPhoto').files[0];
+      if (f) photoPath = await db.uploadClinicalPhoto(f, client.id);
+      await db.saveClientProgress({
+        client_id: client.id,
+        session_date: $('pgDate').value,
+        session_number: Number($('pgNum').value) || 1,
+        treatment_name: $('pgTreat').value.trim(),
+        zone: $('pgZone').value.trim(),
+        measurements: $('pgMeas').value.trim(),
+        device_params: $('pgParams').value.trim(),
+        notes: $('pgNotes').value.trim(),
+        photo_path: photoPath
+      });
+      toast('Evolución clínica guardada 🔒');
+      await openClientDetailModal(client.id);
+    } catch (err) {
+      toast('Error guardando evolución: ' + err.message);
+      $('pgSubmitBtn').disabled = false;
+      $('pgSubmitBtn').textContent = 'Guardar Evolución Privada ✓';
+    }
+  });
+}
+
+function openComparePhotosModal(client, photos) {
+  const opts = photos
+    .map((p, i) => `<option value="${i}">Sesión #${p.session_number} (${p.session_date}) — ${escapeHtml(p.treatment_name)}</option>`)
+    .join('');
+  openModal(
+    `🔍 Comparador de Evolución — ${client.full_name}`,
+    `
+    <div class="form-grid" style="margin-bottom:0.85rem;">
+      <div class="form-field"><label>Foto A (Antes)</label><select id="cmpA" class="input-control">${opts}</select></div>
+      <div class="form-field"><label>Foto B (Después)</label><select id="cmpB" class="input-control">${opts}</select></div>
+    </div>
+    <div class="ba-split" style="border-radius:14px; overflow:hidden; border:1px solid var(--aqua-border);">
+      <div class="ba-slot" style="height:290px;"><img id="cmpImgA" /><span class="ba-label" id="cmpLblA">ANTES</span></div>
+      <div class="ba-slot" style="height:290px;"><img id="cmpImgB" /><span class="ba-label after" id="cmpLblB">DESPUÉS</span></div>
+    </div>
+    <div style="margin-top:0.85rem; text-align:right;">
+      <button class="btn btn-outline btn-sm" id="backToClientFromCmp">← Volver a la ficha</button>
+    </div>`
+  );
+  $('cmpA').value = String(photos.length - 1);
+  $('cmpB').value = '0';
+  const renderPair = () => {
+    const a = photos[Number($('cmpA').value)];
+    const b = photos[Number($('cmpB').value)];
+    $('cmpImgA').src = a.signed_url;
+    $('cmpLblA').textContent = `SESIÓN #${a.session_number} (${a.session_date})`;
+    $('cmpImgB').src = b.signed_url;
+    $('cmpLblB').textContent = `SESIÓN #${b.session_number} (${b.session_date})`;
+  };
+  $('cmpA').addEventListener('change', renderPair);
+  $('cmpB').addEventListener('change', renderPair);
+  $('backToClientFromCmp').addEventListener('click', () => openClientDetailModal(client.id));
+  renderPair();
+}
+
+function openConsentModal(client) {
+  openModal(
+    `📋 Anamnesis y Consentimiento — ${client.full_name}`,
+    `
+    <form id="consentForm">
+      <div class="form-grid">
+        <div class="form-field"><label>DNI de la clienta *</label><input id="cnDni" class="input-control" required placeholder="Ej: 35.123.456" /></div>
+        <div class="form-field"><label>Tratamiento / Tecnología *</label>
+          <select id="cnCat" class="input-control">
+            <option>HIFU 25D / Morpheus 8</option>
+            <option>Depilación Láser Definitiva</option>
+            <option>Tratamientos Corporales (Vela Slim / Lipoláser / Crio)</option>
+            <option>Tratamientos Faciales / Peeling / Exosomas</option>
+            <option>Micropigmentación / Microblading</option>
+            <option>Remoción de Tatuajes</option>
+            <option>Head Spa Coreano</option>
+          </select>
+        </div>
+      </div>
+      <div style="background:var(--aqua-mist); border:1px solid var(--aqua-border); border-radius:12px; padding:0.85rem; margin-bottom:0.9rem; display:grid; gap:0.45rem; font-size:0.86rem;">
+        <strong>Declaración de salud (marcar solo si corresponde):</strong>
+        <label><input type="checkbox" id="cnEmb" /> Embarazo o sospecha de embarazo</label>
+        <label><input type="checkbox" id="cnLact" /> Período de lactancia</label>
+        <label><input type="checkbox" id="cnImpl" /> Marcapasos, prótesis metálicas o rellenos recientes en la zona</label>
+        <label><input type="checkbox" id="cnMed" /> Toma medicación fotosensible / anticoagulantes / isotretinoína</label>
+        <label><input type="checkbox" id="cnSol" /> Exposición solar intensa en los últimos 7 días</label>
+        <hr style="border:none; border-top:1px solid var(--aqua-border); margin:0.25rem 0;" />
+        <label><input type="checkbox" id="cnFotos" checked /> Autorizo el registro fotográfico clínico para seguimiento de mi evolución</label>
+        <label><input type="checkbox" id="cnAce" required /> <strong>Declaro haber informado mi estado de salud real y autorizo el procedimiento estético.</strong></label>
+      </div>
+      <div class="form-field">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label>✍️ Firma de la clienta (con el dedo o mouse) *</label>
+          <button type="button" class="btn btn-ghost btn-sm" id="clearSigBtn">Limpiar firma</button>
+        </div>
+        <canvas id="sigCanvas" class="sig-canvas" width="560" height="170"></canvas>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Guardar Consentimiento Firmado ✓</button>
+    </form>`
+  );
+
+  const canvas = $('sigCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.strokeStyle = '#0f4850';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  let drawing = false;
+  let hasDrawn = false;
+
+  const getPos = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const pt = e.touches ? e.touches[0] : e;
+    return {
+      x: ((pt.clientX - rect.left) * canvas.width) / rect.width,
+      y: ((pt.clientY - rect.top) * canvas.height) / rect.height
+    };
+  };
+  const start = (e) => {
+    e.preventDefault();
+    drawing = true;
+    hasDrawn = true;
+    const p = getPos(e);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  };
+  const move = (e) => {
+    if (!drawing) return;
+    e.preventDefault();
+    const p = getPos(e);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  };
+  const end = () => {
+    drawing = false;
+  };
+  canvas.addEventListener('mousedown', start);
+  canvas.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', end);
+  canvas.addEventListener('touchstart', start, { passive: false });
+  canvas.addEventListener('touchmove', move, { passive: false });
+  canvas.addEventListener('touchend', end);
+
+  $('clearSigBtn').addEventListener('click', () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    hasDrawn = false;
+  });
+
+  $('consentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!hasDrawn) {
+      toast('Pedile a la clienta que firme en el recuadro antes de guardar.');
+      return;
+    }
+    await db.saveClientConsent({
+      client_id: client.id,
+      client_name: client.full_name,
+      client_dni: $('cnDni').value.trim(),
+      treatment_category: $('cnCat').value,
+      answers_json: {
+        embarazo: $('cnEmb').checked,
+        lactancia: $('cnLact').checked,
+        implantes: $('cnImpl').checked,
+        medicacion: $('cnMed').checked,
+        sol_reciente: $('cnSol').checked,
+        autoriza_fotos: $('cnFotos').checked
+      },
+      signature_data_url: canvas.toDataURL('image/png')
+    });
+    toast('Consentimiento firmado guardado ✓');
+    await openClientDetailModal(client.id);
+  });
 }
 
 // ---------- STATS & CAJA ----------
@@ -658,10 +1157,12 @@ function renderStats() {
 
   const validAppts = state.appointments.filter((a) => a.status !== 'cancelado' && inRange(a.appointment_date));
   const validOrders = state.orders.filter((o) => o.status !== 'cancelado' && inRange(o.created_at));
+  const periodExpenses = state.expenses.filter((ex) => inRange(ex.expense_date));
 
   const revAppts = validAppts.reduce((acc, a) => acc + Number(a.total_price || 0), 0);
   const revOrders = validOrders.reduce((acc, o) => acc + Number(o.total_price || 0), 0);
   const totalRev = revAppts + revOrders;
+  const totalExpenses = periodExpenses.reduce((acc, ex) => acc + Number(ex.amount || 0), 0);
 
   // Payment methods breakdown
   const byPay = { transferencia: 0, mercadopago: 0, local: 0 };
@@ -670,29 +1171,38 @@ function renderStats() {
     byPay[k] = (byPay[k] || 0) + Number(x.total_price || 0);
   });
 
-  // Estimated store margin
-  const prodCostMap = new Map(state.products.map((p) => [p.id, Number(p.cost_price || 0)]));
-  let storeCost = 0;
-  validOrders.forEach((o) => {
-    (o.items_json || []).forEach((i) => {
-      storeCost += (prodCostMap.get(i.id) || 0) * Number(i.qty || 1);
-    });
+  // By professional + commission
+  const profCommissionMap = new Map(state.professionals.map((p) => [p.name.toLowerCase(), Number(p.commission_percent ?? 30)]));
+  const profStats = {};
+  let totalCommissions = 0;
+  validAppts.forEach((a) => {
+    const rawName = String(a.professional_name || 'Equipo').replace(' (Auto)', '').trim();
+    const pct = profCommissionMap.get(rawName.toLowerCase()) ?? 30;
+    const comm = Math.round((Number(a.total_price || 0) * pct) / 100);
+    totalCommissions += comm;
+    if (!profStats[rawName]) profStats[rawName] = { count: 0, total: 0, pct, commission: 0 };
+    profStats[rawName].count += 1;
+    profStats[rawName].total += Number(a.total_price || 0);
+    profStats[rawName].commission += comm;
   });
-  const estProfit = Math.max(0, revOrders - storeCost);
+
+  const netProfit = totalRev - totalExpenses - totalCommissions;
 
   kpiWrap.innerHTML = `
     <div class="kpi-card">
-      <div class="kpi-label">Facturación Total</div>
+      <div class="kpi-label">Ingresos Brutos</div>
       <div class="kpi-value">${formatARS(totalRev)}</div>
+      <small style="color:var(--muted);">Turnos: ${formatARS(revAppts)} · Tienda: ${formatARS(revOrders)}</small>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Turnos (${validAppts.length})</div>
-      <div class="kpi-value">${formatARS(revAppts)}</div>
+      <div class="kpi-label">Gastos + Comisiones</div>
+      <div class="kpi-value" style="color:var(--danger);">${formatARS(totalExpenses + totalCommissions)}</div>
+      <small style="color:var(--muted);">Gastos: ${formatARS(totalExpenses)} · Comis.: ${formatARS(totalCommissions)}</small>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Tienda (${validOrders.length} pedidos)</div>
-      <div class="kpi-value">${formatARS(revOrders)}</div>
-      <small style="color:var(--success); font-weight:600;">Margen est.: ${formatARS(estProfit)}</small>
+      <div class="kpi-label">Ganancia Neta Real</div>
+      <div class="kpi-value" style="color:${netProfit >= 0 ? 'var(--success)' : 'var(--danger)'};">${formatARS(netProfit)}</div>
+      <small style="color:var(--muted);">Ingresos − Gastos − Comisiones</small>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Por Medio de Pago</div>
@@ -703,15 +1213,6 @@ function renderStats() {
       </div>
     </div>
   `;
-
-  // By professional
-  const profStats = {};
-  validAppts.forEach((a) => {
-    const name = a.professional_name || 'Equipo';
-    if (!profStats[name]) profStats[name] = { count: 0, total: 0 };
-    profStats[name].count += 1;
-    profStats[name].total += Number(a.total_price || 0);
-  });
 
   // Top services
   const srvCounts = {};
@@ -746,16 +1247,16 @@ function renderStats() {
 
   $('statsDetailGrid').innerHTML = `
     <div class="card">
-      <h3 style="margin-top:0; color:var(--aqua-ink);">👩‍⚕️ Rendimiento por Profesional</h3>
+      <h3 style="margin-top:0; color:var(--aqua-ink);">👩‍⚕️ Liquidación y Comisiones por Profesional</h3>
       ${
         Object.keys(profStats).length
           ? Object.entries(profStats)
               .sort((a, b) => b[1].total - a[1].total)
               .map(
                 ([name, st]) => `
-                <div style="display:flex; justify-content:space-between; padding:0.55rem 0; border-bottom:1px solid var(--border); font-size:0.88rem;">
-                  <span><strong>${escapeHtml(name)}</strong> · ${st.count} turnos</span>
-                  <strong style="color:var(--aqua-ink);">${formatARS(st.total)}</strong>
+                <div style="display:flex; justify-content:space-between; padding:0.55rem 0; border-bottom:1px solid var(--border); font-size:0.86rem; gap:0.5rem;">
+                  <div><strong>${escapeHtml(name)}</strong> · ${st.count} turnos<br/><small style="color:var(--muted);">Facturado: ${formatARS(st.total)} (${st.pct}% comisión)</small></div>
+                  <div style="text-align:right;"><small style="color:var(--muted); display:block;">A liquidar</small><strong style="color:var(--aqua-ink);">${formatARS(st.commission)}</strong></div>
                 </div>`
               )
               .join('')
@@ -818,6 +1319,81 @@ function renderStats() {
       }
     </div>
   `;
+
+  const expWrap = $('expensesTableWrap');
+  if (expWrap) {
+    expWrap.innerHTML = periodExpenses.length
+      ? `<table class="data-table">
+          <thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th>Pago</th><th>Monto</th><th></th></tr></thead>
+          <tbody>
+            ${periodExpenses
+              .map(
+                (ex) => `
+                <tr>
+                  <td>${escapeHtml(ex.expense_date)}</td>
+                  <td><span class="status-badge status-pendiente">${escapeHtml(ex.category)}</span></td>
+                  <td>${escapeHtml(ex.description)}</td>
+                  <td><small>${escapeHtml(ex.payment_method)}</small></td>
+                  <td><strong style="color:var(--danger);">−${formatARS(ex.amount)}</strong></td>
+                  <td><button class="btn btn-outline btn-sm" data-del-exp="${ex.id}" style="color:var(--danger);">🗑</button></td>
+                </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>`
+      : '<div style="padding:1.25rem; color:var(--muted);">No cargaste gastos en este período. Usá "− Cargar Gasto" para calcular tu ganancia neta real.</div>';
+  }
+}
+
+function openExpenseModal() {
+  const today = new Date().toISOString().slice(0, 10);
+  openModal(
+    '💸 Cargar Gasto / Egreso del Local',
+    `
+    <form id="expenseForm">
+      <div class="form-grid">
+        <div class="form-field"><label>Fecha *</label><input type="date" id="exDate" class="input-control" value="${today}" required /></div>
+        <div class="form-field"><label>Categoría *</label>
+          <select id="exCat" class="input-control">
+            <option value="insumos">Insumos / Cremas / Descartables</option>
+            <option value="alquiler">Alquiler</option>
+            <option value="servicios">Luz / Agua / Internet</option>
+            <option value="equipamiento">Mantenimiento de Equipos</option>
+            <option value="marketing">Publicidad / Instagram Ads</option>
+            <option value="sueldos">Sueldos / Adelantos</option>
+            <option value="otros">Otros</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-field"><label>Descripción *</label><input id="exDesc" class="input-control" required placeholder="Ej: Gel conductor + toallas descartables" /></div>
+      <div class="form-grid">
+        <div class="form-field"><label>Monto ($ ARS) *</label><input type="number" id="exAmount" class="input-control" min="0" required /></div>
+        <div class="form-field"><label>Medio de pago</label>
+          <select id="exPay" class="input-control">
+            <option value="transferencia">Transferencia</option>
+            <option value="efectivo">Efectivo</option>
+            <option value="mercadopago">Mercado Pago</option>
+            <option value="tarjeta">Tarjeta</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Registrar Gasto ✓</button>
+    </form>`
+  );
+
+  $('expenseForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await db.saveExpense({
+      expense_date: $('exDate').value,
+      category: $('exCat').value,
+      description: $('exDesc').value.trim(),
+      amount: Number($('exAmount').value),
+      payment_method: $('exPay').value
+    });
+    closeModal();
+    toast('Gasto registrado en caja ✓');
+    await refreshAll();
+  });
 }
 
 // ---------- SERVICES ----------
@@ -1370,7 +1946,13 @@ function renderOrders() {
                     <option value="cancelado" ${o.status === 'cancelado' ? 'selected' : ''}>Cancelado</option>
                   </select>
                 </td>
-                <td><a href="${waUrl}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">💬</a></td>
+                <td>
+                  <div style="display:flex; gap:0.35rem;">
+                    <a href="${waUrl}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">💬</a>
+                    <button class="btn btn-outline btn-sm" data-receipt-order="${o.id}" title="Descargar comprobante">🧾</button>
+                    <button class="btn btn-gold btn-sm" data-voucher-order="${o.id}" title="Generar Gift Voucher">🎁</button>
+                  </div>
+                </td>
               </tr>`;
           })
           .join('')}
@@ -1659,6 +2241,7 @@ function openProfModal(prof = null) {
         <div class="form-field"><label>Inicio jornada</label><input type="time" id="prStart" class="input-control" value="${prof?.start_hour || '08:00'}" /></div>
         <div class="form-field"><label>Fin jornada</label><input type="time" id="prEnd" class="input-control" value="${prof?.end_hour || '20:00'}" /></div>
       </div>
+      <div class="form-field"><label>% Comisión por turno (para liquidación en Caja)</label><input type="number" id="prComm" class="input-control" value="${prof?.commission_percent ?? 30}" min="0" max="100" /></div>
       <label style="display:block; margin-bottom:1rem;"><input type="checkbox" id="prActive" ${prof?.active !== false ? 'checked' : ''} /> Activa en el turnero online</label>
       <button type="submit" class="btn btn-primary btn-block">Guardar Profesional</button>
     </form>`
@@ -1688,6 +2271,7 @@ function openProfModal(prof = null) {
       instagram: $('prIg').value.trim(),
       bio: $('prBio').value.trim(),
       avatar_url: avatarUrl,
+      commission_percent: Number($('prComm')?.value ?? 30),
       start_hour: $('prStart').value,
       end_hour: $('prEnd').value,
       work_days: [1, 2, 3, 4, 5, 6],
@@ -1843,7 +2427,18 @@ function bindAdminEvents() {
   });
 
   $('quickNewApptBtn').addEventListener('click', openManualApptModal);
+  $('openVoucherGenBtn')?.addEventListener('click', () => openVoucherGeneratorModal());
   $('addManualApptBtn').addEventListener('click', openManualApptModal);
+  $('addBlockBtn')?.addEventListener('click', openBlockModal);
+  $('addExpenseBtn')?.addEventListener('click', openExpenseModal);
+  $('viewCalendarBtn')?.addEventListener('click', () => {
+    state.apptViewMode = 'calendar';
+    renderAppointments();
+  });
+  $('viewListBtn')?.addEventListener('click', () => {
+    state.apptViewMode = 'list';
+    renderAppointments();
+  });
   $('addServiceBtn').addEventListener('click', () => openServiceModal());
   $('openBulkPriceBtn').addEventListener('click', openBulkPriceModal);
   $('addEquipmentBtn')?.addEventListener('click', () => openEquipmentModal());
@@ -1953,6 +2548,90 @@ function bindAdminEvents() {
         await db.deleteService(delSrv.dataset.delSrv);
         toast('Servicio eliminado');
         await refreshAll();
+      }
+      return;
+    }
+    const postcare = e.target.closest('[data-postcare-appt]');
+    if (postcare) {
+      const a = state.appointments.find((x) => x.id === postcare.dataset.postcareAppt);
+      if (a) openPostCareModal(a);
+      return;
+    }
+    const recAppt = e.target.closest('[data-receipt-appt]');
+    if (recAppt) {
+      const a = state.appointments.find((x) => x.id === recAppt.dataset.receiptAppt);
+      if (a) {
+        await generateReceiptPNG({
+          code: a.code,
+          date: `${a.appointment_date} ${a.start_time} hs`,
+          clientName: a.client_name,
+          clientPhone: a.client_phone,
+          subtitle: `Profesional: ${a.professional_name}`,
+          lines: (a.services_json || []).map((s) => ({ label: s.name, amount: s.price })),
+          total: a.total_price,
+          paymentMethod: a.payment_method,
+          paymentStatus: a.payment_status,
+          settings: state.settings
+        });
+        toast('Comprobante descargado 🧾');
+      }
+      return;
+    }
+    const recOrder = e.target.closest('[data-receipt-order]');
+    if (recOrder) {
+      const o = state.orders.find((x) => x.id === recOrder.dataset.receiptOrder);
+      if (o) {
+        await generateReceiptPNG({
+          code: o.code,
+          date: String(o.created_at || '').slice(0, 10),
+          clientName: o.client_name,
+          clientPhone: o.client_phone,
+          subtitle: `Entrega: ${o.delivery_method}`,
+          lines: (o.items_json || []).map((i) => ({ label: `${i.qty}x ${i.name}`, amount: i.price * i.qty })),
+          total: o.total_price,
+          paymentMethod: o.payment_method,
+          paymentStatus: o.payment_status,
+          settings: state.settings
+        });
+        toast('Comprobante de pedido descargado 🧾');
+      }
+      return;
+    }
+    const vchOrder = e.target.closest('[data-voucher-order]');
+    if (vchOrder) {
+      const o = state.orders.find((x) => x.id === vchOrder.dataset.voucherOrder);
+      if (o) {
+        openVoucherGeneratorModal({
+          recipient: o.notes || o.client_name,
+          sender: o.client_name,
+          giftText: (o.items_json || []).map((i) => i.name).join(' + '),
+          code: o.code
+        });
+      }
+      return;
+    }
+    const delBlock = e.target.closest('[data-del-block]');
+    if (delBlock) {
+      await db.deleteScheduleBlock(delBlock.dataset.delBlock);
+      toast('Bloqueo eliminado');
+      await refreshAll();
+      return;
+    }
+    const delExp = e.target.closest('[data-del-exp]');
+    if (delExp) {
+      if (confirm('¿Eliminar este gasto?')) {
+        await db.deleteExpense(delExp.dataset.delExp);
+        toast('Gasto eliminado');
+        await refreshAll();
+      }
+      return;
+    }
+    const delProg = e.target.closest('[data-del-progress]');
+    if (delProg) {
+      if (confirm('¿Eliminar este registro de evolución?')) {
+        await db.deleteClientProgress(delProg.dataset.delProgress);
+        toast('Evolución eliminada');
+        await openClientDetailModal(delProg.dataset.clientId);
       }
       return;
     }

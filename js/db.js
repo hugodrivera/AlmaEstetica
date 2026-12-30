@@ -176,6 +176,7 @@ export const db = {
         instagram: prof.instagram || '',
         bio: prof.bio || '',
         avatar_url: prof.avatar_url || '',
+        commission_percent: Number(prof.commission_percent ?? 30),
         work_days: prof.work_days || [1, 2, 3, 4, 5, 6],
         start_hour: prof.start_hour || '08:00',
         end_hour: prof.end_hour || '20:00',
@@ -886,6 +887,211 @@ export const db = {
       return;
     }
     writeLocal('alma_v1_gallery', readLocal('alma_v1_gallery', []).filter((g) => g.id !== id));
+  },
+
+  // ---------- CLINICAL PROGRESS PHOTOS (PRIVATE BUCKET) ----------
+  async uploadClinicalPhoto(file, clientId) {
+    if (!file) return '';
+    if (this.isCloud()) {
+      const ext = file.name.split('.').pop().toLowerCase() || 'jpg';
+      const path = `${clientId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      const { error } = await supabaseClient.storage.from('alma-clinical').upload(path, file, {
+        contentType: file.type,
+        upsert: true
+      });
+      if (error) throw new Error(error.message);
+      return path;
+    }
+    return this.uploadImage(file, 'clinical');
+  },
+
+  async getSignedClinicalUrl(path) {
+    if (!path) return '';
+    if (path.startsWith('data:') || path.startsWith('http')) return path;
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.storage.from('alma-clinical').createSignedUrl(path, 3600);
+      if (!error && data?.signedUrl) return data.signedUrl;
+    }
+    return '';
+  },
+
+  async getClientProgress(clientId) {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient
+        .from('client_progress')
+        .select('*')
+        .eq('client_id', clientId)
+        .order('session_date', { ascending: false })
+        .order('session_number', { ascending: false });
+      if (!error && data) {
+        for (const row of data) {
+          row.signed_url = row.photo_path ? await this.getSignedClinicalUrl(row.photo_path) : '';
+        }
+        return data;
+      }
+    }
+    return readLocal('alma_v1_progress', []).filter((x) => x.client_id === clientId);
+  },
+
+  async saveClientProgress(entry) {
+    const payload = {
+      client_id: entry.client_id,
+      session_date: entry.session_date || new Date().toISOString().slice(0, 10),
+      session_number: Number(entry.session_number) || 1,
+      treatment_name: String(entry.treatment_name || '').trim(),
+      zone: String(entry.zone || '').trim(),
+      measurements: String(entry.measurements || '').trim(),
+      device_params: String(entry.device_params || '').trim(),
+      notes: String(entry.notes || '').trim(),
+      photo_path: entry.photo_path || ''
+    };
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('client_progress').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_progress', []);
+    const created = { id: uid('prg'), signed_url: payload.photo_path, ...payload };
+    list.unshift(created);
+    writeLocal('alma_v1_progress', list);
+    return created;
+  },
+
+  async deleteClientProgress(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('client_progress').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_progress', readLocal('alma_v1_progress', []).filter((x) => x.id !== id));
+  },
+
+  // ---------- DIGITAL CONSENTS & ANAMNESIS ----------
+  async getClientConsents(clientId) {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient
+        .from('client_consents')
+        .select('*')
+        .eq('client_id', clientId)
+        .order('signed_at', { ascending: false });
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_consents', []).filter((x) => x.client_id === clientId);
+  },
+
+  async saveClientConsent(consent) {
+    const payload = {
+      client_id: consent.client_id,
+      client_name: String(consent.client_name || '').trim(),
+      client_dni: String(consent.client_dni || '').trim(),
+      treatment_category: String(consent.treatment_category || '').trim(),
+      answers_json: consent.answers_json || {},
+      signature_data_url: consent.signature_data_url || ''
+    };
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('client_consents').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_consents', []);
+    const created = { id: uid('cns'), signed_at: new Date().toISOString(), ...payload };
+    list.unshift(created);
+    writeLocal('alma_v1_consents', list);
+    return created;
+  },
+
+  // ---------- SCHEDULE BLOCKS ----------
+  async getScheduleBlocks() {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient
+        .from('schedule_blocks')
+        .select('*')
+        .order('block_date', { ascending: true })
+        .order('start_time', { ascending: true });
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_blocks', []);
+  },
+
+  async saveScheduleBlock(block) {
+    const payload = {
+      professional_id: block.professional_id || null,
+      professional_name: block.professional_name || 'Todo el local',
+      block_date: block.block_date,
+      start_time: block.start_time || '08:00',
+      end_time: block.end_time || '20:00',
+      reason: String(block.reason || 'Bloqueado').trim()
+    };
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('schedule_blocks').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_blocks', []);
+    const created = { id: uid('blk'), ...payload };
+    list.push(created);
+    writeLocal('alma_v1_blocks', list);
+    return created;
+  },
+
+  async deleteScheduleBlock(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('schedule_blocks').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_blocks', readLocal('alma_v1_blocks', []).filter((x) => x.id !== id));
+  },
+
+  // ---------- EXPENSES ----------
+  async getExpenses() {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient
+        .from('expenses')
+        .select('*')
+        .order('expense_date', { ascending: false });
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_expenses', []);
+  },
+
+  async saveExpense(exp) {
+    const payload = {
+      expense_date: exp.expense_date || new Date().toISOString().slice(0, 10),
+      category: exp.category || 'insumos',
+      description: String(exp.description || '').trim(),
+      amount: Number(exp.amount) || 0,
+      payment_method: exp.payment_method || 'transferencia'
+    };
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('expenses').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_expenses', []);
+    const created = { id: uid('exp'), ...payload };
+    list.unshift(created);
+    writeLocal('alma_v1_expenses', list);
+    return created;
+  },
+
+  async deleteExpense(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('expenses').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_expenses', readLocal('alma_v1_expenses', []).filter((x) => x.id !== id));
+  },
+
+  // ---------- PUBLIC CLIENT PORTAL ----------
+  async lookupClientPortal(query) {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.rpc('lookup_client_portal', { p_query: String(query || '').trim() });
+      if (error) throw new Error(error.message);
+      return data || { appointments: [], packs: [] };
+    }
+    return { appointments: [], packs: [] };
   },
 
   async updateOrder(id, patch) {

@@ -683,9 +683,16 @@ async function renderDateAndSlotsStep() {
   const isSlotBlocked = (startMin) => {
     const endMin = startMin + dur;
     if (endMin > closeMin) return true;
-    // Check overlap
+    // Bloqueo general del local (professional_id null) bloquea a todos
+    const wholeSalonBlocked = dayAppointments.some((a) => {
+      if (a.professional_id !== null && a.professional_name !== 'Todo el local') return false;
+      const aStart = parseMinutes(a.start_time);
+      const aEnd = parseMinutes(a.end_time);
+      return startMin < aEnd && endMin > aStart;
+    });
+    if (wholeSalonBlocked) return true;
+
     if (state.selectedProfessionalId === 'ANY') {
-      // Blocked only if ALL active professionals are busy at that slot
       const activeProfs = state.professionals.length ? state.professionals : [{ id: 'any', name: 'Equipo' }];
       return activeProfs.every((p) =>
         dayAppointments.some((a) => {
@@ -1433,6 +1440,80 @@ function bindEvents() {
   $('closeCheckoutModal').addEventListener('click', () => $('checkoutModal').classList.remove('open'));
   $('checkoutModal').addEventListener('click', (e) => {
     if (e.target === $('checkoutModal')) $('checkoutModal').classList.remove('open');
+  });
+
+  // Portal "Mis Turnos y Mis Packs"
+  $('openPortalBtn')?.addEventListener('click', () => {
+    $('portalResultsBox').innerHTML = '';
+    $('portalModal').classList.add('open');
+  });
+  $('closePortalModal')?.addEventListener('click', () => $('portalModal').classList.remove('open'));
+  $('portalModal')?.addEventListener('click', (e) => {
+    if (e.target === $('portalModal')) $('portalModal').classList.remove('open');
+  });
+  $('portalSearchForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = $('portalQueryInput').value.trim();
+    if (!q) return;
+    $('portalResultsBox').innerHTML = '<p style="color:var(--muted);">Buscando...</p>';
+    try {
+      const res = await db.lookupClientPortal(q);
+      const appts = res.appointments || [];
+      const packs = res.packs || [];
+      if (!appts.length && !packs.length) {
+        $('portalResultsBox').innerHTML =
+          '<div class="card" style="text-align:center; color:var(--muted);">No encontramos turnos ni packs activos con ese dato. Revisá el número de WhatsApp (sin espacios) o el código ALMA-XXXXX.</div>';
+        return;
+      }
+
+      let html = '';
+      if (packs.length) {
+        html += `<h4 style="color:var(--aqua-ink); margin:0.5rem 0;">📋 Tus Packs de Sesiones</h4>`;
+        html += packs
+          .map((pk) => {
+            const rem = Math.max(0, Number(pk.total_sessions) - Number(pk.used_sessions));
+            const pct = Math.min(100, Math.round((Number(pk.used_sessions) / Math.max(1, Number(pk.total_sessions))) * 100));
+            return `
+              <div class="card" style="background:var(--aqua-mist); margin-bottom:0.75rem;">
+                <strong>${escapeHtml(pk.pack_name)}</strong>
+                <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+                <div style="display:flex; justify-content:space-between; font-size:0.84rem;">
+                  <span>Realizadas: <strong>${pk.used_sessions} / ${pk.total_sessions}</strong></span>
+                  <strong style="color:var(--aqua-deep);">Te quedan ${rem} sesiones</strong>
+                </div>
+              </div>`;
+          })
+          .join('');
+      }
+      if (appts.length) {
+        html += `<h4 style="color:var(--aqua-ink); margin:0.75rem 0 0.5rem;">📅 Tus Turnos</h4>`;
+        html += appts
+          .map((a) => {
+            const wa = cleanWhatsAppUrl(
+              state.settings.whatsapp,
+              `¡Hola Alma Estética! Quería consultar o reprogramar mi turno ${a.code} del ${a.appointment_date} a las ${a.start_time} hs.`
+            );
+            return `
+              <div class="card" style="margin-bottom:0.65rem; padding:0.95rem;">
+                <div style="display:flex; justify-content:space-between; gap:0.5rem; align-items:center; margin-bottom:0.3rem;">
+                  <strong>${escapeHtml(a.appointment_date)} · ${escapeHtml(a.start_time)} hs</strong>
+                  <span class="status-badge status-${escapeHtml(a.status)}">${escapeHtml(a.status)}</span>
+                </div>
+                <div style="font-size:0.85rem; color:var(--muted); margin-bottom:0.5rem;">
+                  👩‍⚕️ ${escapeHtml(a.professional_name)} · ${(a.services || []).map((s) => escapeHtml(s.name)).join(', ')}
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+                  <small>Código: <strong>${escapeHtml(a.code)}</strong> · ${formatARS(a.total_price)}</small>
+                  <a href="${wa}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">💬 Reprogramar / Consultar</a>
+                </div>
+              </div>`;
+          })
+          .join('');
+      }
+      $('portalResultsBox').innerHTML = html;
+    } catch (err) {
+      $('portalResultsBox').innerHTML = `<p style="color:var(--danger);">Error consultando: ${escapeHtml(err.message)}</p>`;
+    }
   });
 }
 
