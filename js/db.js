@@ -1094,6 +1094,253 @@ export const db = {
     return { appointments: [], packs: [] };
   },
 
+  // ---------- STAFF ROLES, TIME CLOCK, CHECKLISTS & CABIN SUPPLIES ----------
+  async getCurrentStaffProfile() {
+    const session = await this.getSession();
+    const email = (session?.user?.email || 'admin@almaestetica.local').toLowerCase();
+    if (!this.isCloud()) {
+      return { email, full_name: 'Administrador Local', role: 'owner', professional_id: null, professional_name: '', monthly_turns_goal: 30, monthly_revenue_goal: 0 };
+    }
+    const { data: role } = await supabaseClient.rpc('get_my_staff_role');
+    const { data: row } = await supabaseClient
+      .from('staff_users')
+      .select('*')
+      .ilike('email', email)
+      .maybeSingle();
+    if (row) return { ...row, role: role || row.role };
+    return {
+      email,
+      full_name: email.split('@')[0],
+      role: role || 'owner',
+      professional_id: null,
+      professional_name: '',
+      monthly_turns_goal: 30,
+      monthly_revenue_goal: 0
+    };
+  },
+
+  async getStaffUsers() {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('staff_users').select('*').order('role').order('full_name');
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_staff_users', []);
+  },
+
+  async saveStaffUser(u) {
+    const payload = {
+      email: String(u.email || '').trim().toLowerCase(),
+      full_name: String(u.full_name || '').trim(),
+      role: u.role || 'staff',
+      professional_id: u.professional_id || null,
+      professional_name: u.professional_name || '',
+      monthly_turns_goal: Number(u.monthly_turns_goal ?? 30),
+      monthly_revenue_goal: Number(u.monthly_revenue_goal ?? 0),
+      active: u.active !== false
+    };
+    if (this.isCloud()) {
+      if (u.id) {
+        const { data, error } = await supabaseClient.from('staff_users').update(payload).eq('id', u.id).select().single();
+        if (error) throw new Error(error.message);
+        return data;
+      }
+      const { data, error } = await supabaseClient.from('staff_users').upsert(payload, { onConflict: 'email' }).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_staff_users', []);
+    list.push({ id: uid('stf'), ...payload });
+    writeLocal('alma_v1_staff_users', list);
+    return payload;
+  },
+
+  async deleteStaffUser(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('staff_users').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_staff_users', readLocal('alma_v1_staff_users', []).filter((x) => x.id !== id));
+  },
+
+  // Time Clock
+  async getTimeClock(limit = 120) {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient
+        .from('time_clock')
+        .select('*')
+        .order('clock_in', { ascending: false })
+        .limit(limit);
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_time_clock', []);
+  },
+
+  async clockIn(email, staffName, notes = '') {
+    const payload = {
+      user_email: String(email || '').toLowerCase(),
+      staff_name: staffName || email,
+      work_date: new Date().toISOString().slice(0, 10),
+      clock_in: new Date().toISOString(),
+      notes: String(notes || '').trim()
+    };
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('time_clock').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_time_clock', []);
+    const created = { id: uid('clk'), clock_out: null, worked_minutes: 0, ...payload };
+    list.unshift(created);
+    writeLocal('alma_v1_time_clock', list);
+    return created;
+  },
+
+  async clockOut(entry) {
+    const out = new Date();
+    const start = new Date(entry.clock_in);
+    const worked = Math.max(1, Math.round((out.getTime() - start.getTime()) / 60000));
+    const patch = { clock_out: out.toISOString(), worked_minutes: worked };
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('time_clock').update(patch).eq('id', entry.id).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_time_clock', []);
+    const idx = list.findIndex((x) => x.id === entry.id);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...patch };
+      writeLocal('alma_v1_time_clock', list);
+    }
+    return patch;
+  },
+
+  // Daily Checklists
+  async getChecklistTemplates() {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient
+        .from('checklist_templates')
+        .select('*')
+        .eq('active', true)
+        .order('sort_order', { ascending: true });
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_chk_tpl', []);
+  },
+
+  async saveChecklistTemplate(tpl) {
+    const payload = {
+      shift: tpl.shift || 'apertura',
+      task_title: String(tpl.task_title || '').trim(),
+      sort_order: Number(tpl.sort_order ?? 10),
+      active: true
+    };
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('checklist_templates').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_chk_tpl', []);
+    list.push({ id: uid('cht'), ...payload });
+    writeLocal('alma_v1_chk_tpl', list);
+    return payload;
+  },
+
+  async deleteChecklistTemplate(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('checklist_templates').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_chk_tpl', readLocal('alma_v1_chk_tpl', []).filter((x) => x.id !== id));
+  },
+
+  async getChecklistLogs(dateISO) {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient
+        .from('checklist_logs')
+        .select('*')
+        .eq('log_date', dateISO)
+        .order('completed_at', { ascending: false });
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_chk_logs', []).filter((l) => l.log_date === dateISO);
+  },
+
+  async toggleChecklistTask(tpl, dateISO, completedBy, completedEmail, existingLog) {
+    if (existingLog) {
+      if (this.isCloud()) {
+        const { error } = await supabaseClient.from('checklist_logs').delete().eq('id', existingLog.id);
+        if (error) throw new Error(error.message);
+        return false;
+      }
+      writeLocal('alma_v1_chk_logs', readLocal('alma_v1_chk_logs', []).filter((l) => l.id !== existingLog.id));
+      return false;
+    }
+    const payload = {
+      template_id: tpl.id,
+      task_title: tpl.task_title,
+      shift: tpl.shift,
+      log_date: dateISO,
+      completed_by: completedBy,
+      completed_email: String(completedEmail || '').toLowerCase()
+    };
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('checklist_logs').insert(payload);
+      if (error) throw new Error(error.message);
+      return true;
+    }
+    const list = readLocal('alma_v1_chk_logs', []);
+    list.push({ id: uid('chl'), completed_at: new Date().toISOString(), ...payload });
+    writeLocal('alma_v1_chk_logs', list);
+    return true;
+  },
+
+  // Cabin Supplies
+  async getCabinSupplies() {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient
+        .from('cabin_supplies')
+        .select('*')
+        .order('supply_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(120);
+      if (!error && data) return data;
+    }
+    return readLocal('alma_v1_supplies', []);
+  },
+
+  async saveCabinSupply(sup) {
+    const payload = {
+      supply_date: sup.supply_date || new Date().toISOString().slice(0, 10),
+      staff_name: sup.staff_name,
+      staff_email: String(sup.staff_email || '').toLowerCase(),
+      item_name: String(sup.item_name || '').trim(),
+      quantity: Number(sup.quantity) || 1,
+      unit: String(sup.unit || 'unidad').trim(),
+      estimated_cost: Number(sup.estimated_cost) || 0,
+      notes: String(sup.notes || '').trim()
+    };
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient.from('cabin_supplies').insert(payload).select().single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal('alma_v1_supplies', []);
+    list.unshift({ id: uid('sup'), ...payload });
+    writeLocal('alma_v1_supplies', list);
+    return payload;
+  },
+
+  async deleteCabinSupply(id) {
+    if (this.isCloud()) {
+      const { error } = await supabaseClient.from('cabin_supplies').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    writeLocal('alma_v1_supplies', readLocal('alma_v1_supplies', []).filter((x) => x.id !== id));
+  },
+
   async updateOrder(id, patch) {
     if (this.isCloud()) {
       const { data, error } = await supabaseClient

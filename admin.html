@@ -48,19 +48,21 @@
         </div>
       </div>
 
-      <button class="admin-nav-btn active" data-tab="dashboard">📊 Resumen</button>
-      <button class="admin-nav-btn" data-tab="appointments">📅 Turnos</button>
-      <button class="admin-nav-btn" data-tab="clients">👥 Clientas y Packs</button>
-      <button class="admin-nav-btn" data-tab="stats">📈 Estadísticas y Caja</button>
-      <button class="admin-nav-btn" data-tab="services">💆‍♀️ Servicios y Precios</button>
-      <button class="admin-nav-btn" data-tab="equipment">✨ Aparatología</button>
-      <button class="admin-nav-btn" data-tab="products">🛍️ Tienda y Stock</button>
-      <button class="admin-nav-btn" data-tab="orders">📦 Pedidos</button>
-      <button class="admin-nav-btn" data-tab="courses-gallery">🎓 Cursos y Galería</button>
-      <button class="admin-nav-btn" data-tab="coupons">🎟️ Cupones</button>
-      <button class="admin-nav-btn" data-tab="professionals">👩‍⚕️ Profesionales</button>
-      <button class="admin-nav-btn" data-tab="branding">🎨 Fotos y Portada</button>
-      <button class="admin-nav-btn" data-tab="settings">⚙️ Pagos y Nube</button>
+      <button class="admin-nav-btn active" data-tab="dashboard" data-roles="owner,reception">📊 Resumen</button>
+      <button class="admin-nav-btn" data-tab="my-board" data-roles="owner,reception,staff">🎯 Mi Tablero y Fichaje</button>
+      <button class="admin-nav-btn" data-tab="appointments" data-roles="owner,reception,staff">📅 Turnos</button>
+      <button class="admin-nav-btn" data-tab="clients" data-roles="owner,reception,staff">👥 Clientas y Packs</button>
+      <button class="admin-nav-btn" data-tab="team-control" data-roles="owner">🛡️ Control de Equipo</button>
+      <button class="admin-nav-btn" data-tab="stats" data-roles="owner">📈 Estadísticas y Caja</button>
+      <button class="admin-nav-btn" data-tab="services" data-roles="owner">💆‍♀️ Servicios y Precios</button>
+      <button class="admin-nav-btn" data-tab="equipment" data-roles="owner">✨ Aparatología</button>
+      <button class="admin-nav-btn" data-tab="products" data-roles="owner">🛍️ Tienda y Stock</button>
+      <button class="admin-nav-btn" data-tab="orders" data-roles="owner,reception">📦 Pedidos</button>
+      <button class="admin-nav-btn" data-tab="courses-gallery" data-roles="owner">🎓 Cursos y Galería</button>
+      <button class="admin-nav-btn" data-tab="coupons" data-roles="owner">🎟️ Cupones</button>
+      <button class="admin-nav-btn" data-tab="professionals" data-roles="owner">👩‍⚕️ Profesionales</button>
+      <button class="admin-nav-btn" data-tab="branding" data-roles="owner">🎨 Fotos y Portada</button>
+      <button class="admin-nav-btn" data-tab="settings" data-roles="owner">⚙️ Pagos y Nube</button>
 
       <div style="margin-top:auto; padding-top:1rem; border-top:1px solid rgba(255,255,255,0.14); display:flex; flex-direction:column; gap:0.4rem;">
         <a href="./index.html" class="admin-nav-btn">🌐 Ver Web Pública ↗</a>
@@ -83,6 +85,72 @@
         </div>
         <div class="kpi-grid" id="dashboardKpis"></div>
         <div class="grid-2" id="dashboardWidgets"></div>
+      </section>
+
+      <!-- TAB: MI TABLERO, FICHAJE, CHECKLISTS E INSUMOS (PARA TODO EL EQUIPO) -->
+      <section id="tab-my-board" class="admin-tab" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2 id="myBoardGreeting">Mi Tablero Personal</h2>
+            <p id="myBoardRoleSubtitle">Fichaje diario, checklist de apertura/cabinas/cierre, retiro de insumos y tu avance mensual.</p>
+          </div>
+          <button class="btn btn-aqua-soft btn-sm" id="logSupplyBtn">🧴 Registrar Retiro de Insumo</button>
+        </div>
+        <div class="kpi-grid" id="myBoardKpis"></div>
+        <div class="grid-2" style="margin-bottom:1.35rem; align-items:start;">
+          <div class="card" id="myClockCard"></div>
+          <div class="card" id="myGoalsCard"></div>
+        </div>
+        <div class="card" style="margin-bottom:1.35rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
+            <h3 style="margin:0; color:var(--aqua-ink);">✅ Checklist Diario del Local (Apertura · Cabinas · Cierre)</h3>
+            <small id="checklistDateBadge" style="color:var(--muted); font-weight:700;"></small>
+          </div>
+          <div class="grid-3" id="dailyChecklistGrid"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0; color:var(--aqua-ink);">🧴 Mis Últimos Retiros de Insumos de Cabina</h3>
+          <div class="table-wrap" id="mySuppliesWrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB: CONTROL DE EQUIPO (SOLO DUEÑO / OWNER) -->
+      <section id="tab-team-control" class="admin-tab" style="display:none;">
+        <div class="section-header">
+          <div>
+            <h2>🛡️ Control de Empleadas, Roles y Auditoría</h2>
+            <p>Definí quién es Dueño, Recepción o Empleada, controlá asistencia/horas, checklists cumplidos, insumos y metas.</p>
+          </div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" id="addChecklistTaskBtn">+ Tarea Checklist</button>
+            <button class="btn btn-primary btn-sm" id="addStaffUserBtn">+ Agregar Empleada / Rol</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:1.35rem;">
+          <h3 style="margin-top:0; color:var(--aqua-ink);">🔐 Usuarios, Roles y Metas Mensuales</h3>
+          <p style="font-size:0.84rem; color:var(--muted); margin-top:0;">
+            Vinculá el email con el que ingresa cada empleada (creado en Supabase → Authentication → Users) con su rol:
+            <strong>Dueño</strong> (acceso total), <strong>Recepción</strong> (agenda/clientas/pedidos sin caja ni precios) o <strong>Empleada</strong> (solo su agenda, fichas/fotos, fichaje, checklist e insumos).
+          </p>
+          <div class="table-wrap" id="staffUsersTableWrap"></div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:1.35rem; align-items:start;">
+          <div class="card">
+            <h3 style="margin-top:0; color:var(--aqua-ink);">🕒 Asistencia y Horas Trabajadas</h3>
+            <div class="table-wrap" id="ownerClockTableWrap"></div>
+          </div>
+          <div class="card">
+            <h3 style="margin-top:0; color:var(--aqua-ink);">🧴 Control Total de Insumos Retirados</h3>
+            <div class="table-wrap" id="ownerSuppliesTableWrap"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0; color:var(--aqua-ink);">📋 Plantilla de Tareas Diarias del Checklist</h3>
+          <div class="table-wrap" id="ownerChecklistTemplatesWrap"></div>
+        </div>
       </section>
 
       <!-- TAB: APPOINTMENTS -->

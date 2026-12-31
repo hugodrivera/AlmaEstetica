@@ -58,6 +58,12 @@ const state = {
   gallery: [],
   blocks: [],
   expenses: [],
+  staffProfile: { email: '', full_name: 'Admin', role: 'owner', professional_id: null, professional_name: '', monthly_turns_goal: 30, monthly_revenue_goal: 0 },
+  staffUsers: [],
+  timeClock: [],
+  checklistTemplates: [],
+  checklistLogs: [],
+  cabinSupplies: [],
   apptViewMode: 'calendar',
   serviceSearch: '',
   serviceCat: 'ALL',
@@ -96,6 +102,13 @@ function closeModal() {
 }
 
 async function refreshAll() {
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const profile = await db.getCurrentStaffProfile();
+  state.staffProfile = profile;
+  applyRolePermissions(profile);
+
+  const isOwner = profile.role === 'owner';
+
   const [
     settings,
     professionals,
@@ -111,7 +124,12 @@ async function refreshAll() {
     courses,
     gallery,
     blocks,
-    expenses
+    expenses,
+    staffUsers,
+    timeClock,
+    checklistTemplates,
+    checklistLogs,
+    cabinSupplies
   ] = await Promise.all([
     db.getSettings(),
     db.getProfessionals(true),
@@ -122,12 +140,17 @@ async function refreshAll() {
     db.getOrders(),
     db.getClients(),
     db.getClientPacks(),
-    db.getStockMovements(),
-    db.getCoupons(),
+    isOwner ? db.getStockMovements() : Promise.resolve([]),
+    isOwner ? db.getCoupons() : Promise.resolve([]),
     db.getCourses(true),
     db.getGallery(true),
     db.getScheduleBlocks(),
-    db.getExpenses()
+    isOwner ? db.getExpenses() : Promise.resolve([]),
+    isOwner ? db.getStaffUsers() : Promise.resolve([]),
+    db.getTimeClock(150),
+    db.getChecklistTemplates(),
+    db.getChecklistLogs(todayISO),
+    db.getCabinSupplies()
   ]);
   state.settings = settings;
   state.professionals = professionals;
@@ -144,22 +167,44 @@ async function refreshAll() {
   state.gallery = gallery;
   state.blocks = blocks;
   state.expenses = expenses;
+  state.staffUsers = staffUsers;
+  state.timeClock = timeClock;
+  state.checklistTemplates = checklistTemplates;
+  state.checklistLogs = checklistLogs;
+  state.cabinSupplies = cabinSupplies;
 
-  $('sidebarCloudStatus').textContent = db.isCloud() ? '☁️ Conectado a Supabase' : '💻 Modo Local';
+  const roleLabels = { owner: 'Dueño / Admin', reception: 'Recepción', staff: 'Empleada' };
+  $('sidebarCloudStatus').textContent = `${db.isCloud() ? '☁️' : '💻'} ${roleLabels[profile.role] || 'Admin'} · ${profile.full_name}`;
 
   renderDashboard();
+  renderMyBoard();
   renderAppointments();
   renderClientsAndPacks();
-  renderStats();
-  renderServices();
-  renderEquipmentAdmin();
-  renderProducts();
+  if (isOwner) {
+    renderTeamControl();
+    renderStats();
+    renderServices();
+    renderEquipmentAdmin();
+    renderProducts();
+    renderCoursesAndGallery();
+    renderCoupons();
+    renderProfessionals();
+    renderBranding();
+    renderSettings();
+  }
   renderOrders();
-  renderCoursesAndGallery();
-  renderCoupons();
-  renderProfessionals();
-  renderBranding();
-  renderSettings();
+}
+
+function applyRolePermissions(profile) {
+  const role = profile?.role || 'owner';
+  document.querySelectorAll('.admin-nav-btn[data-roles]').forEach((btn) => {
+    const allowed = String(btn.dataset.roles || 'owner').split(',');
+    btn.style.display = allowed.includes(role) ? 'flex' : 'none';
+  });
+  const curBtn = document.querySelector(`.admin-nav-btn[data-tab="${state.tab}"]`);
+  if (curBtn && curBtn.style.display === 'none') {
+    switchTab(role === 'staff' ? 'my-board' : 'dashboard');
+  }
 }
 
 function switchTab(tab) {
@@ -270,6 +315,453 @@ function renderDashboard() {
   `;
 }
 
+function formatHoursMin(totalMinutes) {
+  const m = Math.max(0, Number(totalMinutes) || 0);
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return h > 0 ? `${h} h ${rem} min` : `${rem} min`;
+}
+
+// ---------- MI TABLERO PERSONAL, FICHAJE, CHECKLISTS E INSUMOS ----------
+function renderMyBoard() {
+  const prof = state.staffProfile;
+  const isStaffOnly = prof.role === 'staff';
+  const myEmail = (prof.email || '').toLowerCase();
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const monthPrefix = todayISO.slice(0, 7);
+
+  if ($('myBoardGreeting')) {
+    $('myBoardGreeting').textContent = `Hola, ${prof.full_name} 👋`;
+    $('myBoardRoleSubtitle').textContent = isStaffOnly
+      ? `Rol: Profesional (${prof.professional_name || prof.full_name}) · Fichaje, checklist diario, insumos y tus metas del mes.`
+      : `Fichaje diario, checklist de apertura/cabinas/cierre, insumos y metas personales.`;
+  }
+
+  // Filter appointments for this user if linked to a professional
+  const myLinkedName = (prof.professional_name || '').toLowerCase();
+  const myMonthAppts = state.appointments.filter((a) => {
+    if (a.status === 'cancelado') return false;
+    if (!String(a.appointment_date || '').startsWith(monthPrefix)) return false;
+    if (myLinkedName) {
+      return (
+        a.professional_id === prof.professional_id ||
+        String(a.professional_name || '').toLowerCase().includes(myLinkedName)
+      );
+    }
+    return true;
+  });
+
+  const myTurnsCount = myMonthAppts.length;
+  const myRevenue = myMonthAppts.reduce((acc, a) => acc + Number(a.total_price || 0), 0);
+  const matchedProf = state.professionals.find(
+    (p) => p.id === prof.professional_id || (myLinkedName && p.name.toLowerCase() === myLinkedName)
+  );
+  const commPct = Number(matchedProf?.commission_percent ?? 30);
+  const myCommission = Math.round((myRevenue * commPct) / 100);
+
+  // My time clock entries
+  const myClocks = state.timeClock.filter((t) => (t.user_email || '').toLowerCase() === myEmail);
+  const openShift = myClocks.find((t) => !t.clock_out);
+  const monthWorkedMin = myClocks
+    .filter((t) => String(t.work_date || '').startsWith(monthPrefix))
+    .reduce((acc, t) => acc + Number(t.worked_minutes || 0), 0);
+
+  // Checklist progress today
+  const totalTasks = state.checklistTemplates.length;
+  const doneToday = state.checklistLogs.length;
+
+  $('myBoardKpis').innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">Estado de Fichaje</div>
+      <div class="kpi-value" style="font-size:1.35rem; color:${openShift ? 'var(--success)' : 'var(--muted)'};">
+        ${openShift ? '🟢 En turno' : '⚪ Fuera de turno'}
+      </div>
+      <small style="color:var(--muted);">Horas del mes: ${formatHoursMin(monthWorkedMin)}</small>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Turnos del Mes</div>
+      <div class="kpi-value">${myTurnsCount} <span style="font-size:1rem; color:var(--muted);">/ ${prof.monthly_turns_goal || 30}</span></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Mi Comisión Est. (${commPct}%)</div>
+      <div class="kpi-value" style="color:var(--aqua-deep);">${formatARS(myCommission)}</div>
+      <small style="color:var(--muted);">Sobre ${formatARS(myRevenue)} en tus turnos</small>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Checklist de Hoy</div>
+      <div class="kpi-value">${doneToday} / ${totalTasks}</div>
+    </div>
+  `;
+
+  // Clock In / Out card
+  const openTimeStr = openShift
+    ? new Date(openShift.clock_in).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+    : '';
+  $('myClockCard').innerHTML = `
+    <h3 style="margin-top:0; color:var(--aqua-ink);">🕒 Fichaje de Entrada y Salida</h3>
+    ${
+      openShift
+        ? `<div style="background:var(--success-bg); color:var(--success); padding:0.85rem 1rem; border-radius:12px; margin-bottom:1rem; font-weight:600;">
+            🟢 Jornada iniciada hoy a las <strong>${openTimeStr} hs</strong>
+          </div>
+          <button class="btn btn-danger btn-block" id="btnClockOut" data-clock-id="${openShift.id}">🔴 Marcar Salida Ahora</button>`
+        : `<p style="color:var(--muted); font-size:0.88rem; margin-top:0;">Marcá tu entrada al llegar al local para registrar tu horario y horas trabajadas del mes.</p>
+          <button class="btn btn-primary btn-block" id="btnClockIn">🟢 Marcar Entrada Ahora</button>`
+    }
+    <div style="margin-top:1rem; font-size:0.82rem; color:var(--muted);">
+      <strong>Tus últimos fichajes:</strong>
+      ${
+        myClocks.length
+          ? myClocks
+              .slice(0, 4)
+              .map((c) => {
+                const cin = new Date(c.clock_in).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+                const cout = c.clock_out
+                  ? new Date(c.clock_out).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+                  : 'En curso';
+                return `<div style="display:flex; justify-content:space-between; padding:0.35rem 0; border-bottom:1px solid var(--border);">
+                  <span>${escapeHtml(c.work_date)} · ${cin} – ${cout}</span>
+                  <strong>${c.worked_minutes ? formatHoursMin(c.worked_minutes) : 'Activo'}</strong>
+                </div>`;
+              })
+              .join('')
+          : '<div style="margin-top:0.35rem;">Sin fichajes aún.</div>'
+      }
+    </div>
+  `;
+
+  // Personal Goals card
+  const turnsGoal = Number(prof.monthly_turns_goal || 30);
+  const turnsPct = Math.min(100, Math.round((myTurnsCount / Math.max(1, turnsGoal)) * 100));
+  const revGoal = Number(prof.monthly_revenue_goal || 0);
+  const revPct = revGoal > 0 ? Math.min(100, Math.round((myRevenue / revGoal) * 100)) : 0;
+
+  $('myGoalsCard').innerHTML = `
+    <h3 style="margin-top:0; color:var(--aqua-ink);">🎯 Mis Metas del Mes (${monthPrefix})</h3>
+    <div style="margin-bottom:1.1rem;">
+      <div style="display:flex; justify-content:space-between; font-size:0.86rem;">
+        <strong>Meta de Turnos</strong>
+        <span>${myTurnsCount} / ${turnsGoal} (${turnsPct}%)</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" style="width:${turnsPct}%"></div></div>
+    </div>
+    ${
+      revGoal > 0
+        ? `<div style="margin-bottom:1rem;">
+            <div style="display:flex; justify-content:space-between; font-size:0.86rem;">
+              <strong>Meta de Facturación</strong>
+              <span>${formatARS(myRevenue)} / ${formatARS(revGoal)} (${revPct}%)</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" style="width:${revPct}%"></div></div>
+          </div>`
+        : `<p style="font-size:0.83rem; color:var(--muted);">Facturación generada este mes: <strong>${formatARS(myRevenue)}</strong> · Comisión estimada: <strong>${formatARS(myCommission)}</strong>.</p>`
+    }
+    <div style="font-size:0.82rem; color:var(--aqua-deep); background:var(--aqua-mist); border:1px solid var(--aqua-border); padding:0.7rem 0.9rem; border-radius:10px;">
+      💡 Recordá cargar fotos de evolución en la ficha de cada clienta y registrar cualquier insumo retirado para cabina.
+    </div>
+  `;
+
+  // Daily Checklist Grid
+  $('checklistDateBadge').textContent = `Hoy: ${todayISO} (${doneToday}/${totalTasks} completadas)`;
+  const logByTpl = new Map(state.checklistLogs.map((l) => [l.template_id, l]));
+  const shifts = [
+    { key: 'apertura', title: '🌅 Apertura' },
+    { key: 'cabinas', title: '✨ Cabinas y Equipos' },
+    { key: 'cierre', title: '🌙 Cierre del Local' }
+  ];
+  $('dailyChecklistGrid').innerHTML = shifts
+    .map((sh) => {
+      const items = state.checklistTemplates.filter((t) => t.shift === sh.key);
+      return `
+        <div style="background:var(--aqua-mist); border:1px solid var(--aqua-border); border-radius:14px; padding:1rem;">
+          <h4 style="margin:0 0 0.7rem; color:var(--aqua-ink);">${sh.title}</h4>
+          ${
+            items.length
+              ? items
+                  .map((tpl) => {
+                    const done = logByTpl.get(tpl.id);
+                    const doneTime = done
+                      ? new Date(done.completed_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+                      : '';
+                    return `
+                      <label style="display:flex; align-items:flex-start; gap:0.55rem; padding:0.5rem 0; border-bottom:1px dashed var(--aqua-border); cursor:pointer; font-size:0.85rem;">
+                        <input type="checkbox" data-toggle-chk="${tpl.id}" ${done ? 'checked' : ''} style="margin-top:3px;" />
+                        <span style="${done ? 'text-decoration:line-through; color:var(--muted);' : ''}">
+                          ${escapeHtml(tpl.task_title)}
+                          ${done ? `<div style="font-size:0.74rem; color:var(--success); text-decoration:none; font-weight:700;">✓ ${escapeHtml(done.completed_by)} · ${doneTime} hs</div>` : ''}
+                        </span>
+                      </label>`;
+                  })
+                  .join('')
+              : '<small style="color:var(--muted);">Sin tareas en este turno.</small>'
+          }
+        </div>`;
+    })
+    .join('');
+
+  // My recent supplies
+  const mySups = state.cabinSupplies.filter(
+    (s) => prof.role === 'owner' || (s.staff_email || '').toLowerCase() === myEmail
+  );
+  $('mySuppliesWrap').innerHTML = mySups.length
+    ? `<table class="data-table">
+        <thead><tr><th>Fecha</th><th>Insumo</th><th>Cantidad</th><th>Responsable</th><th>Notas</th></tr></thead>
+        <tbody>
+          ${mySups
+            .slice(0, 15)
+            .map(
+              (s) => `
+              <tr>
+                <td>${escapeHtml(s.supply_date)}</td>
+                <td><strong>${escapeHtml(s.item_name)}</strong></td>
+                <td>${s.quantity} ${escapeHtml(s.unit)}</td>
+                <td>${escapeHtml(s.staff_name)}</td>
+                <td><small>${escapeHtml(s.notes || '—')}</small></td>
+              </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>`
+    : '<div style="padding:1.25rem; color:var(--muted);">Todavía no registraste retiros de insumos de cabina.</div>';
+}
+
+function openLogSupplyModal() {
+  const today = new Date().toISOString().slice(0, 10);
+  openModal(
+    '🧴 Registrar Retiro de Insumo de Cabina',
+    `
+    <form id="supplyForm">
+      <div class="form-field"><label>Insumo / Producto usado *</label><input id="spItem" class="input-control" required placeholder="Ej: Gel neutro / Papel camilla / Ampolla Exosomas / Guantes" /></div>
+      <div class="form-grid">
+        <div class="form-field"><label>Cantidad *</label><input type="number" step="0.5" min="0.5" id="spQty" class="input-control" value="1" required /></div>
+        <div class="form-field"><label>Unidad</label>
+          <select id="spUnit" class="input-control">
+            <option value="unidad">unidad</option>
+            <option value="bidón">bidón</option>
+            <option value="rollo">rollo</option>
+            <option value="caja">caja</option>
+            <option value="ampolla">ampolla</option>
+            <option value="ml">ml</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>Fecha</label><input type="date" id="spDate" class="input-control" value="${today}" /></div>
+        <div class="form-field"><label>Costo estimado ($ ARS, opcional)</label><input type="number" id="spCost" class="input-control" value="0" min="0" /></div>
+      </div>
+      <div class="form-field"><label>Cabina / Notas</label><input id="spNotes" class="input-control" placeholder="Ej: Cabina 2 - Láser / Head Spa" /></div>
+      <button type="submit" class="btn btn-primary btn-block">Registrar Retiro ✓</button>
+    </form>`
+  );
+
+  $('supplyForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await db.saveCabinSupply({
+      supply_date: $('spDate').value,
+      staff_name: state.staffProfile.full_name,
+      staff_email: state.staffProfile.email,
+      item_name: $('spItem').value.trim(),
+      quantity: Number($('spQty').value),
+      unit: $('spUnit').value,
+      estimated_cost: Number($('spCost').value) || 0,
+      notes: $('spNotes').value.trim()
+    });
+    closeModal();
+    toast('Retiro de insumo registrado ✓');
+    await refreshAll();
+  });
+}
+
+// ---------- CONTROL DE EQUIPO (SOLO DUEÑO) ----------
+function renderTeamControl() {
+  if (!$('staffUsersTableWrap')) return;
+  const roleBadge = {
+    owner: '<span class="status-badge status-pagado">👑 Dueño (Total)</span>',
+    reception: '<span class="status-badge status-confirmado">📋 Recepción</span>',
+    staff: '<span class="status-badge status-pendiente">👩‍⚕️ Empleada</span>'
+  };
+
+  $('staffUsersTableWrap').innerHTML = state.staffUsers.length
+    ? `<table class="data-table">
+        <thead><tr><th>Nombre / Email</th><th>Rol</th><th>Profesional Vinculada</th><th>Metas del Mes</th><th>Acciones</th></tr></thead>
+        <tbody>
+          ${state.staffUsers
+            .map(
+              (u) => `
+              <tr>
+                <td><strong>${escapeHtml(u.full_name)}</strong><br/><small style="color:var(--muted);">${escapeHtml(u.email)}</small></td>
+                <td>${roleBadge[u.role] || u.role}</td>
+                <td>${escapeHtml(u.professional_name || '—')}</td>
+                <td><small>${u.monthly_turns_goal || 0} turnos${u.monthly_revenue_goal ? ` · ${formatARS(u.monthly_revenue_goal)}` : ''}</small></td>
+                <td>
+                  <div style="display:flex; gap:0.35rem;">
+                    <button class="btn btn-outline btn-sm" data-edit-staff="${u.id}">Editar</button>
+                    <button class="btn btn-outline btn-sm" data-del-staff="${u.id}" style="color:var(--danger);">🗑</button>
+                  </div>
+                </td>
+              </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>`
+    : `<div style="padding:1.25rem; color:var(--muted);">
+        Todavía no cargaste usuarios del equipo. <strong>Importante:</strong> agregá primero tu propio email como <strong>Dueño (owner)</strong> antes de agregar a tus empleadas como <strong>Empleada (staff)</strong> o <strong>Recepción</strong>.
+      </div>`;
+
+  // Attendance table
+  $('ownerClockTableWrap').innerHTML = state.timeClock.length
+    ? `<table class="data-table">
+        <thead><tr><th>Fecha</th><th>Empleada</th><th>Entrada / Salida</th><th>Horas</th></tr></thead>
+        <tbody>
+          ${state.timeClock
+            .slice(0, 35)
+            .map((c) => {
+              const cin = new Date(c.clock_in).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+              const cout = c.clock_out
+                ? new Date(c.clock_out).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+                : '<span class="status-badge status-pagado">En turno</span>';
+              return `
+                <tr>
+                  <td>${escapeHtml(c.work_date)}</td>
+                  <td><strong>${escapeHtml(c.staff_name)}</strong></td>
+                  <td>${cin} – ${cout}</td>
+                  <td><strong>${c.worked_minutes ? formatHoursMin(c.worked_minutes) : '—'}</strong></td>
+                </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>`
+    : '<div style="padding:1.25rem; color:var(--muted);">Aún no hay fichajes registrados.</div>';
+
+  // Supplies audit table
+  const totalSupCost = state.cabinSupplies.reduce((acc, s) => acc + Number(s.estimated_cost || 0), 0);
+  $('ownerSuppliesTableWrap').innerHTML = state.cabinSupplies.length
+    ? `<div style="padding:0.65rem 0.9rem; background:var(--aqua-mist); font-size:0.84rem; border-bottom:1px solid var(--aqua-border);">
+        Costo estimado acumulado en retiros: <strong>${formatARS(totalSupCost)}</strong>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Fecha</th><th>Empleada</th><th>Insumo</th><th>Cant.</th><th></th></tr></thead>
+        <tbody>
+          ${state.cabinSupplies
+            .slice(0, 35)
+            .map(
+              (s) => `
+              <tr>
+                <td><small>${escapeHtml(s.supply_date)}</small></td>
+                <td><strong>${escapeHtml(s.staff_name)}</strong></td>
+                <td>${escapeHtml(s.item_name)}${s.estimated_cost ? `<br/><small style="color:var(--muted);">${formatARS(s.estimated_cost)}</small>` : ''}</td>
+                <td>${s.quantity} ${escapeHtml(s.unit)}</td>
+                <td><button class="btn btn-outline btn-sm" data-del-sup="${s.id}" style="color:var(--danger);">🗑</button></td>
+              </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>`
+    : '<div style="padding:1.25rem; color:var(--muted);">Aún no hay retiros de insumos registrados.</div>';
+
+  // Checklist template manager
+  $('ownerChecklistTemplatesWrap').innerHTML = `
+    <table class="data-table">
+      <thead><tr><th>Turno</th><th>Tarea diaria</th><th></th></tr></thead>
+      <tbody>
+        ${state.checklistTemplates
+          .map(
+            (t) => `
+            <tr>
+              <td><span class="status-badge status-confirmado">${escapeHtml(t.shift)}</span></td>
+              <td>${escapeHtml(t.task_title)}</td>
+              <td style="text-align:right;"><button class="btn btn-outline btn-sm" data-del-chk-tpl="${t.id}" style="color:var(--danger);">🗑</button></td>
+            </tr>`
+          )
+          .join('')}
+      </tbody>
+    </table>`;
+}
+
+function openStaffUserModal(user = null) {
+  openModal(
+    user ? `Editar Acceso: ${user.full_name}` : 'Agregar Empleada / Asignar Rol',
+    `
+    <form id="staffUserForm">
+      <div class="form-grid">
+        <div class="form-field"><label>Nombre completo *</label><input id="suName" class="input-control" value="${escapeHtml(user?.full_name || '')}" required placeholder="Ej: Alis" /></div>
+        <div class="form-field"><label>Email de ingreso (Supabase Auth) *</label><input type="email" id="suEmail" class="input-control" value="${escapeHtml(user?.email || '')}" required placeholder="alis@almaestetica.com" /></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>Rol / Permisos *</label>
+          <select id="suRole" class="input-control">
+            <option value="staff" ${user?.role === 'staff' ? 'selected' : ''}>👩‍⚕️ Empleada (solo su agenda, fichas, fichaje, checklist)</option>
+            <option value="reception" ${user?.role === 'reception' ? 'selected' : ''}>📋 Recepción (agenda completa, clientas, pedidos, sin caja)</option>
+            <option value="owner" ${user?.role === 'owner' ? 'selected' : ''}>👑 Dueño / Admin (acceso total a caja, gastos y precios)</option>
+          </select>
+        </div>
+        <div class="form-field"><label>Vincular a Profesional de agenda</label>
+          <select id="suProf" class="input-control">
+            <option value="">Ninguna / General</option>
+            ${state.professionals.map((p) => `<option value="${p.id}" ${user?.professional_id === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>Meta mensual de turnos</label><input type="number" id="suGoalTurns" class="input-control" value="${user?.monthly_turns_goal ?? 30}" min="0" /></div>
+        <div class="form-field"><label>Meta mensual de facturación ($ ARS, opcional)</label><input type="number" id="suGoalRev" class="input-control" value="${user?.monthly_revenue_goal ?? 0}" min="0" /></div>
+      </div>
+      <p style="font-size:0.8rem; color:var(--muted); margin-top:0;">Recordá crear también este mismo email y contraseña en <strong>Supabase → Authentication → Users</strong> para que pueda iniciar sesión.</p>
+      <button type="submit" class="btn btn-primary btn-block">Guardar Usuario y Rol ✓</button>
+    </form>`
+  );
+
+  $('staffUserForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const profId = $('suProf').value || null;
+    const prof = state.professionals.find((p) => p.id === profId);
+    await db.saveStaffUser({
+      id: user?.id,
+      full_name: $('suName').value.trim(),
+      email: $('suEmail').value.trim().toLowerCase(),
+      role: $('suRole').value,
+      professional_id: profId,
+      professional_name: prof ? prof.name : '',
+      monthly_turns_goal: Number($('suGoalTurns').value) || 0,
+      monthly_revenue_goal: Number($('suGoalRev').value) || 0,
+      active: true
+    });
+    closeModal();
+    toast('Rol y metas del equipo guardados ✓');
+    await refreshAll();
+  });
+}
+
+function openAddChecklistTaskModal() {
+  openModal(
+    '+ Nueva Tarea para el Checklist Diario',
+    `
+    <form id="chkTplForm">
+      <div class="form-field"><label>Momento del día *</label>
+        <select id="ctShift" class="input-control">
+          <option value="apertura">🌅 Apertura</option>
+          <option value="cabinas">✨ Cabinas y Equipos</option>
+          <option value="cierre">🌙 Cierre del Local</option>
+        </select>
+      </div>
+      <div class="form-field"><label>Descripción de la tarea *</label><input id="ctTitle" class="input-control" required placeholder="Ej: Limpiar filtros de aparatología" /></div>
+      <button type="submit" class="btn btn-primary btn-block">Agregar Tarea ✓</button>
+    </form>`
+  );
+
+  $('chkTplForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await db.saveChecklistTemplate({
+      shift: $('ctShift').value,
+      task_title: $('ctTitle').value.trim(),
+      sort_order: state.checklistTemplates.length + 1
+    });
+    closeModal();
+    toast('Tarea agregada al checklist diario ✓');
+    await refreshAll();
+  });
+}
+
 // ---------- APPOINTMENTS (CALENDAR COLUMNS + LIST + BLOCKS + POST-CARE) ----------
 function renderAppointments() {
   const calWrap = $('appointmentsCalendarWrap');
@@ -282,6 +774,13 @@ function renderAppointments() {
   $('viewListBtn')?.classList.toggle('active', state.apptViewMode === 'list');
 
   let list = [...state.appointments];
+  // Si es rol Empleada vinculada a una profesional, mostrar solo su agenda
+  if (state.staffProfile.role === 'staff' && state.staffProfile.professional_name) {
+    const pName = state.staffProfile.professional_name.toLowerCase();
+    list = list.filter(
+      (a) => a.professional_id === state.staffProfile.professional_id || String(a.professional_name || '').toLowerCase().includes(pName)
+    );
+  }
   if (state.apptDate) list = list.filter((a) => a.appointment_date === state.apptDate);
   if (state.apptStatus !== 'ALL') list = list.filter((a) => a.status === state.apptStatus);
 
@@ -292,6 +791,11 @@ function renderAppointments() {
     const dayAppts = state.appointments.filter((a) => a.appointment_date === day && (state.apptStatus === 'ALL' || a.status === state.apptStatus));
     const dayBlocks = state.blocks.filter((b) => b.block_date === day);
     const wholeBlocks = dayBlocks.filter((b) => !b.professional_id);
+
+    const visibleProfs =
+      state.staffProfile.role === 'staff' && state.staffProfile.professional_id
+        ? state.professionals.filter((p) => p.id === state.staffProfile.professional_id)
+        : state.professionals;
 
     const bannerHtml = wholeBlocks.length
       ? wholeBlocks
@@ -305,7 +809,7 @@ function renderAppointments() {
           .join('')
       : '';
 
-    const cols = state.professionals.map((p) => {
+    const cols = visibleProfs.map((p) => {
       const pAppts = dayAppts.filter((a) => a.professional_id === p.id || a.professional_name.startsWith(p.name));
       const pBlocks = dayBlocks.filter((b) => b.professional_id === p.id);
       const events = [
@@ -423,7 +927,7 @@ function renderAppointments() {
                     <a href="${waUrl}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" title="Recordatorio WhatsApp">💬</a>
                     <button class="btn btn-aqua-soft btn-sm" data-postcare-appt="${a.id}" title="Cuidados post-tratamiento">📲</button>
                     <button class="btn btn-outline btn-sm" data-receipt-appt="${a.id}" title="Descargar comprobante PNG">🧾</button>
-                    <button class="btn btn-outline btn-sm" data-del-appt="${a.id}" style="color:var(--danger);">🗑</button>
+                    ${state.staffProfile.role === 'owner' ? `<button class="btn btn-outline btn-sm" data-del-appt="${a.id}" style="color:var(--danger);">🗑</button>` : ''}
                   </div>
                 </td>
               </tr>`;
@@ -2429,6 +2933,9 @@ function bindAdminEvents() {
   $('quickNewApptBtn').addEventListener('click', openManualApptModal);
   $('openVoucherGenBtn')?.addEventListener('click', () => openVoucherGeneratorModal());
   $('addManualApptBtn').addEventListener('click', openManualApptModal);
+  $('logSupplyBtn')?.addEventListener('click', openLogSupplyModal);
+  $('addStaffUserBtn')?.addEventListener('click', () => openStaffUserModal());
+  $('addChecklistTaskBtn')?.addEventListener('click', openAddChecklistTaskModal);
   $('addBlockBtn')?.addEventListener('click', openBlockModal);
   $('addExpenseBtn')?.addEventListener('click', openExpenseModal);
   $('viewCalendarBtn')?.addEventListener('click', () => {
@@ -2547,6 +3054,55 @@ function bindAdminEvents() {
       if (confirm('¿Eliminar este servicio?')) {
         await db.deleteService(delSrv.dataset.delSrv);
         toast('Servicio eliminado');
+        await refreshAll();
+      }
+      return;
+    }
+    if (e.target.closest('#btnClockIn')) {
+      await db.clockIn(state.staffProfile.email, state.staffProfile.full_name);
+      toast('🟢 Entrada registrada con éxito');
+      await refreshAll();
+      return;
+    }
+    const clockOutBtn = e.target.closest('#btnClockOut');
+    if (clockOutBtn) {
+      const entry = state.timeClock.find((c) => c.id === clockOutBtn.dataset.clockId);
+      if (entry) {
+        await db.clockOut(entry);
+        toast('🔴 Salida registrada. ¡Buen descanso!');
+        await refreshAll();
+      }
+      return;
+    }
+    const editStaff = e.target.closest('[data-edit-staff]');
+    if (editStaff) {
+      const u = state.staffUsers.find((x) => x.id === editStaff.dataset.editStaff);
+      if (u) openStaffUserModal(u);
+      return;
+    }
+    const delStaff = e.target.closest('[data-del-staff]');
+    if (delStaff) {
+      if (confirm('¿Quitar este usuario de la lista de roles?')) {
+        await db.deleteStaffUser(delStaff.dataset.delStaff);
+        toast('Usuario eliminado');
+        await refreshAll();
+      }
+      return;
+    }
+    const delSup = e.target.closest('[data-del-sup]');
+    if (delSup) {
+      if (confirm('¿Eliminar este registro de insumo?')) {
+        await db.deleteCabinSupply(delSup.dataset.delSup);
+        toast('Registro eliminado');
+        await refreshAll();
+      }
+      return;
+    }
+    const delChkTpl = e.target.closest('[data-del-chk-tpl]');
+    if (delChkTpl) {
+      if (confirm('¿Eliminar esta tarea del checklist diario?')) {
+        await db.deleteChecklistTemplate(delChkTpl.dataset.delChkTpl);
+        toast('Tarea eliminada');
         await refreshAll();
       }
       return;
@@ -2799,6 +3355,18 @@ function bindAdminEvents() {
   });
 
   document.addEventListener('change', async (e) => {
+    const chk = e.target.closest('[data-toggle-chk]');
+    if (chk) {
+      const tpl = state.checklistTemplates.find((t) => t.id === chk.dataset.toggleChk);
+      const todayISO = new Date().toISOString().slice(0, 10);
+      const existing = state.checklistLogs.find((l) => l.template_id === tpl?.id);
+      if (tpl) {
+        await db.toggleChecklistTask(tpl, todayISO, state.staffProfile.full_name, state.staffProfile.email, existing);
+        toast(existing ? 'Tarea desmarcada' : '✅ Tarea registrada en el checklist');
+        await refreshAll();
+      }
+      return;
+    }
     const apptSt = e.target.closest('[data-appt-status]');
     if (apptSt) {
       await db.updateAppointment(apptSt.dataset.apptStatus, { status: apptSt.value });
