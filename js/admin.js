@@ -2430,6 +2430,7 @@ function openEquipmentModal(eq = null) {
 // ---------- PRODUCTS & STOCK MOVEMENTS ----------
 function renderProducts() {
   const activeProds = state.products.filter((p) => p.active !== false);
+  const withPhotoCount = activeProds.filter((p) => Boolean((p.image_url || '').trim())).length;
   const cats = [...new Set(activeProds.map((p) => p.category))].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
   const catSel = $('adminProductCatFilter');
   if (catSel) {
@@ -2448,6 +2449,8 @@ function renderProducts() {
         if (state.productStockFilter === 'IN_STOCK' && Number(p.stock) <= 0) return false;
         if (state.productStockFilter === 'OUT_STOCK' && Number(p.stock) > 0) return false;
         if (state.productStockFilter === 'LOW_STOCK' && (p.is_voucher || Number(p.stock) > Number(p.min_stock ?? 2))) return false;
+        if (state.productStockFilter === 'NO_PHOTO' && Boolean((p.image_url || '').trim())) return false;
+        if (state.productStockFilter === 'WITH_PHOTO' && !Boolean((p.image_url || '').trim())) return false;
       }
       if (state.productCat !== 'ALL' && p.category !== state.productCat) return false;
       if (!q) return true;
@@ -2478,14 +2481,14 @@ function renderProducts() {
   const pagerHtml =
     totalPages > 1
       ? `<div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; padding:0.65rem 0.25rem; font-size:0.84rem; color:var(--muted);">
-           <span>Mostrando <strong>${fromNum}–${toNum}</strong> de <strong>${filtered.length}</strong> productos</span>
+           <span>Mostrando <strong>${fromNum}–${toNum}</strong> de <strong>${filtered.length}</strong> productos · 📷 <strong>${withPhotoCount}/${activeProds.length}</strong> con foto</span>
            <div style="display:flex; align-items:center; gap:0.4rem;">
              <button class="btn btn-outline btn-sm" data-prod-page="${state.productPage - 1}" ${state.productPage <= 1 ? 'disabled' : ''}>← Anterior</button>
              <span style="padding:0 0.45rem; font-weight:700; color:var(--aqua-ink);">Pág. ${state.productPage} / ${totalPages}</span>
              <button class="btn btn-outline btn-sm" data-prod-page="${state.productPage + 1}" ${state.productPage >= totalPages ? 'disabled' : ''}>Siguiente →</button>
            </div>
          </div>`
-      : `<div style="padding:0.45rem 0.25rem; font-size:0.84rem; color:var(--muted);">Mostrando <strong>${filtered.length}</strong> productos</div>`;
+      : `<div style="padding:0.45rem 0.25rem; font-size:0.84rem; color:var(--muted);">Mostrando <strong>${filtered.length}</strong> productos · 📷 <strong>${withPhotoCount}/${activeProds.length}</strong> con foto</div>`;
 
   $('productsTableWrap').innerHTML = filtered.length
     ? `${pagerHtml}
@@ -2505,15 +2508,18 @@ function renderProducts() {
             const low = !p.is_voucher && Number(p.stock) > 0 && Number(p.stock) <= Number(p.min_stock ?? 2);
             const out = !p.is_voucher && Number(p.stock) <= 0;
             const margin = Number(p.price || 0) - Number(p.cost_price || 0);
+            const hasImg = Boolean((p.image_url || '').trim());
             return `
             <tr>
               <td>
                 <div style="display:flex; align-items:center; gap:0.65rem;">
-                  ${
-                    p.image_url
-                      ? `<img src="${escapeHtml(p.image_url)}" style="width:42px; height:42px; border-radius:8px; object-fit:cover;" />`
-                      : `<span style="font-size:1.45rem;">${p.is_voucher ? '🎁' : '🧴'}</span>`
-                  }
+                  <button type="button" data-quick-photo="${p.id}" title="Tocá para subir o cambiar la foto" style="padding:0; border:1px dashed var(--aqua-border); background:var(--white); border-radius:10px; width:48px; height:48px; min-width:48px; display:flex; align-items:center; justify-content:center; cursor:pointer; overflow:hidden;">
+                    ${
+                      hasImg
+                        ? `<img src="${escapeHtml(p.image_url)}" style="width:100%; height:100%; object-fit:contain; background:#fff;" />`
+                        : `<span style="font-size:1.3rem;">${p.is_voucher ? '🎁' : '📷'}</span>`
+                    }
+                  </button>
                   <div>
                     <strong>${escapeHtml(p.name)}</strong>
                     ${p.featured ? ' <span class="status-badge status-confirmado">Destacado</span>' : ''}
@@ -2538,6 +2544,7 @@ function renderProducts() {
               </td>
               <td>
                 <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                  <button class="btn ${hasImg ? 'btn-outline' : 'btn-primary'} btn-sm" data-quick-photo="${p.id}">📷 ${hasImg ? 'Cambiar foto' : 'Subir foto'}</button>
                   <button class="btn btn-aqua-soft btn-sm" data-stock-prod="${p.id}">± Stock</button>
                   <button class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
                   <button class="btn btn-outline btn-sm" data-del-prod="${p.id}" style="color:var(--danger);">🗑</button>
@@ -2645,13 +2652,14 @@ function openProductModal(prod = null) {
       </div>
       <div class="form-field"><label>Alerta de stock mínimo</label><input type="number" id="pfMinStock" class="input-control" value="${prod?.min_stock ?? 2}" min="0" /></div>
       <div class="form-field">
-        <label>Foto del producto</label>
-        <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
-          ${prod?.image_url ? `<img id="pfImgPreview" src="${escapeHtml(prod.image_url)}" style="width:68px; height:68px; border-radius:10px; object-fit:cover; border:1px solid var(--aqua-border);" />` : `<img id="pfImgPreview" style="display:none; width:68px; height:68px; border-radius:10px; object-fit:cover; border:1px solid var(--aqua-border);" />`}
+        <label>Foto del producto (desde celular/PC o link directo)</label>
+        <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.45rem;">
+          ${prod?.image_url ? `<img id="pfImgPreview" src="${escapeHtml(prod.image_url)}" style="width:78px; height:78px; border-radius:10px; object-fit:contain; background:#fff; border:1px solid var(--aqua-border);" />` : `<img id="pfImgPreview" style="display:none; width:78px; height:78px; border-radius:10px; object-fit:contain; background:#fff; border:1px solid var(--aqua-border);" />`}
           <input type="file" id="pfFile" class="input-control" accept="image/*" style="flex:1;" />
-          ${prod?.image_url ? `<button type="button" class="btn btn-ghost btn-sm" id="pfClearImg">Quitar</button>` : ''}
+          <button type="button" class="btn btn-ghost btn-sm" id="pfClearImg" style="${prod?.image_url ? '' : 'display:none;'}">Quitar</button>
         </div>
-        <input type="hidden" id="pfImageUrl" value="${escapeHtml(prod?.image_url || '')}" />
+        <input type="url" id="pfImageUrl" class="input-control" value="${escapeHtml(prod?.image_url || '')}" placeholder="O pegá un link directo de imagen (https://...)" />
+        <small style="color:var(--muted); font-size:0.76rem;">Se comprime automáticamente para que la Tienda cargue rapidísimo en celular.</small>
       </div>
       <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1rem;">
         <label><input type="checkbox" id="pfVoucher" ${prod?.is_voucher ? 'checked' : ''} /> Es Gift Voucher</label>
@@ -2677,11 +2685,25 @@ function openProductModal(prod = null) {
     if (f) {
       $('pfImgPreview').src = URL.createObjectURL(f);
       $('pfImgPreview').style.display = 'block';
+      if ($('pfClearImg')) $('pfClearImg').style.display = 'inline-flex';
+    }
+  });
+  $('pfImageUrl')?.addEventListener('input', (e) => {
+    const v = e.target.value.trim();
+    if (v) {
+      $('pfImgPreview').src = v;
+      $('pfImgPreview').style.display = 'block';
+      if ($('pfClearImg')) $('pfClearImg').style.display = 'inline-flex';
+    } else if (!$('pfFile')?.files?.length) {
+      $('pfImgPreview').style.display = 'none';
+      if ($('pfClearImg')) $('pfClearImg').style.display = 'none';
     }
   });
   $('pfClearImg')?.addEventListener('click', () => {
     $('pfImageUrl').value = '';
+    if ($('pfFile')) $('pfFile').value = '';
     $('pfImgPreview').style.display = 'none';
+    $('pfClearImg').style.display = 'none';
   });
 
   $('productForm').addEventListener('submit', async (e) => {
@@ -3280,6 +3302,31 @@ function bindAdminEvents() {
     state.productPage = 1;
     renderProducts();
   });
+
+  // Subida rápida de foto en 1 clic desde la tabla de productos
+  let quickPhotoProdId = null;
+  $('quickProdPhotoInput')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !quickPhotoProdId) return;
+    const targetId = quickPhotoProdId;
+    quickPhotoProdId = null;
+    try {
+      toast('Subiendo y optimizando foto... 📷');
+      const publicUrl = await db.uploadImage(file, 'products');
+      await db.updateProductImage(targetId, publicUrl);
+      const localProd = state.products.find((x) => x.id === targetId);
+      if (localProd) localProd.image_url = publicUrl;
+      renderProducts();
+      toast('¡Foto guardada! Ya la ven tus clientes en la Tienda ✓');
+    } catch (err) {
+      toast('Error al subir foto: ' + err.message);
+    }
+  });
+  window.__triggerQuickProdPhoto = (prodId) => {
+    quickPhotoProdId = prodId;
+    $('quickProdPhotoInput')?.click();
+  };
   $('addProfBtn').addEventListener('click', () => openProfModal());
   $('addClientBtn')?.addEventListener('click', () => openClientFormModal());
   $('addPackGlobalBtn')?.addEventListener('click', () => openNewPackModal());
@@ -3638,6 +3685,11 @@ function bindAdminEvents() {
         toast('Equipo eliminado');
         await refreshAll();
       }
+      return;
+    }
+    const quickPhotoBtn = e.target.closest('[data-quick-photo]');
+    if (quickPhotoBtn) {
+      window.__triggerQuickProdPhoto?.(quickPhotoBtn.dataset.quickPhoto);
       return;
     }
     const prodPageBtn = e.target.closest('[data-prod-page]');

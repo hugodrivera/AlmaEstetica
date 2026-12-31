@@ -288,14 +288,17 @@
         <div class="filter-bar" style="display:flex; gap:0.65rem; flex-wrap:wrap; margin-bottom:1rem;">
           <input type="search" id="adminProductSearchInput" class="input-control" style="flex:1; min-width:210px;" placeholder="Buscar por nombre, marca, SKU o categoría..." />
           <select id="adminProductCatFilter" class="input-control" style="max-width:240px;"></select>
-          <select id="adminProductStockFilter" class="input-control" style="max-width:200px;">
+          <select id="adminProductStockFilter" class="input-control" style="max-width:210px;">
             <option value="ACTIVE">Activos (todos)</option>
             <option value="IN_STOCK">Con stock disponible</option>
             <option value="OUT_STOCK">Sin stock (0)</option>
             <option value="LOW_STOCK">Stock bajo (≤ mín.)</option>
+            <option value="NO_PHOTO">📷 Sin foto todavía</option>
+            <option value="WITH_PHOTO">🖼️ Con foto cargada</option>
             <option value="HIDDEN">Ocultos / Inactivos</option>
           </select>
         </div>
+        <input type="file" id="quickProdPhotoInput" accept="image/*" style="display:none;" />
         <div class="table-wrap" id="productsTableWrap" style="margin-bottom:1.5rem;"></div>
         <div class="card">
           <h3 style="margin-top:0; color:var(--aqua-ink);">📦 Historial de Movimientos de Stock y Ventas</h3>

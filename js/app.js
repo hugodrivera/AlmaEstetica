@@ -979,11 +979,12 @@ function renderProductCardHtml(p) {
   const outOfStock = Number(p.stock) <= 0;
   const icon = getProductCategoryIcon(p);
   const metaLine = [p.brand, p.format].filter(Boolean).join(' · ');
+  const hasPhoto = Boolean((p.image_url || '').trim());
   return `
     <article class="product-card">
-      <div class="product-media ${p.is_voucher ? 'voucher' : ''}">
+      <div class="product-media ${p.is_voucher ? 'voucher' : ''} ${hasPhoto ? 'has-photo' : ''}" data-view-product="${p.id}" title="Tocá para ver el producto en detalle">
         ${
-          p.image_url
+          hasPhoto
             ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" loading="lazy" />`
             : `<div class="product-placeholder">
                 <span class="icon">${icon}</span>
@@ -995,7 +996,7 @@ function renderProductCardHtml(p) {
       </div>
       <div class="product-body">
         <span class="service-cat-tag">${escapeHtml(p.category)}${p.brand ? ` · ${escapeHtml(p.brand)}` : ''}</span>
-        <h3>${escapeHtml(p.name)}</h3>
+        <h3 data-view-product="${p.id}" style="cursor:pointer;">${escapeHtml(p.name)}</h3>
         <p class="product-desc">${escapeHtml(metaLine || p.description || '')}</p>
         <div class="price-row">
           <span class="price-current">${formatARS(p.price)}</span>
@@ -1011,6 +1012,58 @@ function renderProductCardHtml(p) {
         </div>
       </div>
     </article>`;
+}
+
+function openProductDetailModal(productId) {
+  const p = state.products.find((x) => x.id === productId);
+  if (!p) return;
+  const outOfStock = Number(p.stock) <= 0;
+  const hasPhoto = Boolean((p.image_url || '').trim());
+  const icon = getProductCategoryIcon(p);
+  const waMsg = outOfStock
+    ? `¡Hola Alma Estética! Quería consultar cuándo ingresa stock de "${p.name}"${p.brand ? ` (${p.brand})` : ''} 🧴`
+    : `¡Hola Alma Estética! Quería consultar por el producto "${p.name}"${p.brand ? ` (${p.brand})` : ''} (${formatARS(p.price)}) ✨`;
+  const waHref = cleanWhatsAppUrl(state.settings.whatsapp, waMsg);
+
+  $('productDetailTitle').textContent = p.brand ? `${p.brand} · ${p.category}` : p.category;
+  $('productDetailBody').innerHTML = `
+    <div style="background:${hasPhoto ? '#ffffff' : 'linear-gradient(135deg, var(--aqua-soft), var(--blush-soft))'}; border:1px solid var(--aqua-border); border-radius:14px; height:290px; display:flex; align-items:center; justify-content:center; overflow:hidden; margin-bottom:1rem; padding:0.75rem;">
+      ${
+        hasPhoto
+          ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" style="max-width:100%; max-height:100%; object-fit:contain;" />`
+          : `<div style="text-align:center;">
+               <span style="font-size:3.2rem; display:block; margin-bottom:0.4rem;">${icon}</span>
+               <strong style="color:var(--aqua-ink);">${escapeHtml(p.brand || p.category)}</strong>
+             </div>`
+      }
+    </div>
+    <span class="service-cat-tag">${escapeHtml(p.category)}${p.format ? ` · ${escapeHtml(p.format)}` : ''}</span>
+    <h3 style="margin:0.35rem 0 0.5rem; color:var(--aqua-ink); font-size:1.3rem;">${escapeHtml(p.name)}</h3>
+    ${p.description ? `<p style="color:var(--muted); font-size:0.92rem; margin:0 0 0.9rem;">${escapeHtml(p.description)}</p>` : ''}
+    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; margin-bottom:1rem; padding:0.75rem 1rem; border-radius:12px; background:var(--aqua-mist);">
+      <div>
+        <span style="font-size:1.45rem; font-weight:800; color:var(--aqua-deep);">${formatARS(p.price)}</span>
+        ${p.compare_price && p.compare_price > p.price ? `<span class="price-old" style="margin-left:0.45rem;">${formatARS(p.compare_price)}</span>` : ''}
+      </div>
+      <span style="font-weight:700; font-size:0.86rem; color:${outOfStock ? 'var(--muted)' : 'var(--success)'};">
+        ${outOfStock ? 'Sin stock momentáneamente' : `✓ Disponible (${p.stock} en stock)`}
+      </span>
+    </div>
+    <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+      ${
+        outOfStock
+          ? ''
+          : `<button class="btn btn-primary" style="flex:1;" id="detailAddCartBtn">+ Agregar al carrito</button>`
+      }
+      <a href="${waHref}" target="_blank" rel="noopener" class="btn btn-whatsapp" style="flex:1;">💬 ${outOfStock ? 'Consultar reposición' : 'Consultar por WhatsApp'}</a>
+    </div>
+  `;
+
+  $('detailAddCartBtn')?.addEventListener('click', () => {
+    addToCart(p.id);
+    $('productDetailModal').classList.remove('open');
+  });
+  $('productDetailModal').classList.add('open');
 }
 
 function renderStore() {
@@ -1411,6 +1464,12 @@ function bindEvents() {
       return;
     }
 
+    const viewProd = e.target.closest('[data-view-product]');
+    if (viewProd) {
+      openProductDetailModal(viewProd.dataset.viewProduct);
+      return;
+    }
+
     const incBtn = e.target.closest('[data-cart-inc]');
     if (incBtn) {
       const item = state.cart.find((c) => c.id === incBtn.dataset.cartInc);
@@ -1450,6 +1509,13 @@ function bindEvents() {
     state.productInStockOnly = e.target.checked;
     state.storeVisibleLimit = 24;
     renderStore();
+  });
+
+  $('closeProductDetailModal')?.addEventListener('click', () => {
+    $('productDetailModal')?.classList.remove('open');
+  });
+  $('productDetailModal')?.addEventListener('click', (e) => {
+    if (e.target === $('productDetailModal')) $('productDetailModal').classList.remove('open');
   });
 
   $('customDatePicker').addEventListener('change', (e) => {

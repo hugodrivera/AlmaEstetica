@@ -473,13 +473,83 @@ export const db = {
     writeLocal(STORAGE_KEYS.products, list);
   },
 
+  async updateProductImage(id, imageUrl) {
+    if (this.isCloud()) {
+      const { data, error } = await supabaseClient
+        .from('products')
+        .update({ image_url: String(imageUrl || '').trim() })
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    const list = readLocal(STORAGE_KEYS.products, SEED_PRODUCTS);
+    const idx = list.findIndex((p) => p.id === id);
+    if (idx >= 0) {
+      list[idx].image_url = String(imageUrl || '').trim();
+      writeLocal(STORAGE_KEYS.products, list);
+      return list[idx];
+    }
+    return null;
+  },
+
   async uploadImage(file, folder = 'media') {
     if (!file) return '';
+    // Comprimir fotos grandes del celular/PC para carga instantánea en 4G
+    let uploadBlob = file;
+    let uploadExt = (file.name?.split('.').pop() || 'jpg').toLowerCase();
+    let uploadType = file.type || 'image/jpeg';
+
+    if (
+      typeof document !== 'undefined' &&
+      file.type &&
+      file.type.startsWith('image/') &&
+      !file.type.includes('svg') &&
+      !file.type.includes('gif')
+    ) {
+      try {
+        const compressed = await new Promise((resolve) => {
+          const img = new Image();
+          const url = URL.createObjectURL(file);
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            const MAX_DIM = 1000;
+            let { width, height } = img;
+            if (width > MAX_DIM || height > MAX_DIM) {
+              const scale = Math.min(MAX_DIM / width, MAX_DIM / height);
+              width = Math.round(width * scale);
+              height = Math.round(height * scale);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.84);
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve(null);
+          };
+          img.src = url;
+        });
+        if (compressed && compressed.size > 0 && compressed.size < file.size) {
+          uploadBlob = compressed;
+          uploadExt = 'jpg';
+          uploadType = 'image/jpeg';
+        }
+      } catch {
+        // Fallback al archivo original si el navegador no soporta compresión
+      }
+    }
+
     if (this.isCloud()) {
-      const ext = file.name.split('.').pop().toLowerCase() || 'jpg';
-      const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-      const { error } = await supabaseClient.storage.from('alma-media').upload(path, file, {
-        contentType: file.type,
+      const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${uploadExt}`;
+      const { error } = await supabaseClient.storage.from('alma-media').upload(path, uploadBlob, {
+        contentType: uploadType,
         upsert: true
       });
       if (error) throw new Error(error.message);
@@ -490,7 +560,7 @@ export const db = {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
       reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(uploadBlob);
     });
   },
 
