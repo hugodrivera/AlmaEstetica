@@ -51,6 +51,15 @@ body {
   background: linear-gradient(180deg, var(--aqua-mist) 0%, var(--cream) 40%, #f5fbfb 100%);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+main, section, .container, .card, .service-card, .equip-card, .product-card, .ba-card {
+  min-width: 0;
+}
+
+.grid-2 > *, .grid-3 > *, .grid-4 > *, .service-list > *, .kpi-grid > * {
+  min-width: 0;
 }
 
 img {
@@ -96,6 +105,7 @@ button {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .brand-logo {
@@ -770,9 +780,16 @@ button {
   display: flex;
   gap: 0.5rem;
   overflow-x: auto;
-  padding-bottom: 0.5rem;
+  padding-bottom: 0.35rem;
   margin-bottom: 1.25rem;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.category-pills::-webkit-scrollbar,
+.date-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .cat-pill {
@@ -842,6 +859,8 @@ button {
   font-size: 0.98rem;
   margin: 0 0 0.25rem;
   color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .service-meta {
@@ -903,8 +922,11 @@ button {
   display: flex;
   gap: 0.6rem;
   overflow-x: auto;
-  padding-bottom: 0.5rem;
+  padding-bottom: 0.35rem;
   margin-bottom: 1.25rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
 }
 
 .date-chip {
@@ -1592,10 +1614,30 @@ table.data-table th {
   transform: scale(1.07);
 }
 
-/* ---------- Responsive ---------- */
+.admin-mobile-bar {
+  display: none;
+}
+
+.admin-drawer-backdrop {
+  display: none;
+}
+
+/* ---------- Responsive (Tablet & Smartphone Auto-Adapt) ---------- */
+@media (max-width: 1024px) {
+  .main-nav {
+    display: none;
+  }
+  .mobile-nav {
+    display: grid !important;
+  }
+}
+
 @media (max-width: 960px) {
-  .hero-grid, .equip-detail-hero, .grid-3, .grid-4, .service-list, .payment-options, .kpi-grid {
+  .hero-grid, .equip-detail-hero, .grid-3, .grid-4, .service-list, .payment-options {
     grid-template-columns: 1fr 1fr;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
   .hero-grid, .equip-detail-hero {
     grid-template-columns: 1fr;
@@ -1608,63 +1650,217 @@ table.data-table th {
   .booking-stepper {
     grid-template-columns: 1fr 1fr;
   }
+
+  /* Admin Responsive Slide-Out Drawer */
   .admin-layout {
     grid-template-columns: 1fr;
   }
-  .admin-sidebar {
-    flex-direction: row;
-    overflow-x: auto;
-    padding: 0.75rem;
+  .admin-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    position: sticky;
+    top: 0;
+    z-index: 95;
+    background: linear-gradient(135deg, var(--aqua-ink), #135a63);
+    color: var(--white);
+    padding: 0.7rem 1rem;
+    box-shadow: var(--shadow-sm);
   }
-  .admin-nav-btn {
-    white-space: nowrap;
+  .admin-drawer-backdrop.open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 105;
+    background: rgba(15, 45, 50, 0.55);
+    backdrop-filter: blur(3px);
+  }
+  .admin-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 275px;
+    max-width: 82vw;
+    z-index: 110;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 0.24s ease;
+    box-shadow: var(--shadow-lg);
+  }
+  .admin-sidebar.open {
+    transform: translateX(0);
+  }
+  #closeAdminMenuBtn {
+    display: inline-flex !important;
   }
   .admin-main {
-    padding: 1.25rem 1rem;
+    padding: 1.15rem 0.9rem 2.5rem;
   }
 }
 
 @media (max-width: 680px) {
-  .grid-3, .grid-2, .grid-4, .service-list, .payment-options, .form-grid, .kpi-grid, .hero-meta {
+  .container {
+    padding: 0 0.95rem;
+  }
+  .section {
+    padding: 2.25rem 0;
+  }
+  .hero {
+    padding: 1.85rem 0 2.5rem;
+  }
+  .hero h1 {
+    font-size: 2.15rem;
+  }
+  .hero p.lead {
+    font-size: 0.95rem;
+    margin-bottom: 1.35rem;
+  }
+  .hero-cta .btn {
+    width: 100%;
+  }
+  .grid-3, .grid-2, .grid-4, .service-list, .payment-options, .form-grid, .hero-meta {
     grid-template-columns: 1fr;
   }
-  .main-nav {
-    display: none;
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.7rem;
   }
-  .mobile-nav {
-    display: flex !important;
+  .kpi-card {
+    padding: 0.9rem;
+  }
+  .kpi-value {
+    font-size: 1.35rem;
   }
   .header-inner {
-    padding: 0.65rem 1rem;
+    padding: 0.55rem 0.85rem;
+    gap: 0.5rem;
+  }
+  .brand-logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
   }
   .brand-title {
-    font-size: 1.25rem;
+    font-size: 1.18rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .header-actions {
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+  .icon-pill {
+    padding: 0.42rem 0.65rem;
+    font-size: 0.8rem;
   }
   .hide-sm {
     display: none;
   }
+
+  /* Service cards stack cleanly on mobile — zero horizontal overflow */
+  .service-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 1rem;
+    gap: 0.75rem;
+  }
+  .service-card .btn {
+    width: 100%;
+  }
+
+  /* Stepper & Equipment detail compact on mobile */
+  .step-item {
+    padding: 0.55rem 0.7rem;
+    font-size: 0.78rem;
+  }
+  .equip-detail-hero {
+    padding: 1.25rem;
+    gap: 1.25rem;
+  }
+  .ba-slot {
+    height: 155px;
+  }
+
+  /* Prevent iOS Safari input auto-zoom */
+  input, select, textarea {
+    font-size: 16px;
+  }
+
+  /* Booking bar sits cleanly above mobile bottom tab bar */
+  .booking-bar {
+    bottom: 64px;
+    padding: 0.75rem 0.95rem;
+  }
+  .booking-bar-inner {
+    gap: 0.6rem;
+  }
+  .wa-float {
+    right: 14px;
+    bottom: 78px;
+    width: 48px;
+    height: 48px;
+    font-size: 1.3rem;
+  }
+  .toast-container {
+    bottom: 78px;
+    left: 12px;
+    right: 70px;
+  }
   .site-footer {
-    padding-bottom: 6rem;
+    padding-bottom: 6.5rem;
+  }
+  .modal-box {
+    max-height: 92dvh;
+    border-radius: var(--radius-md);
+  }
+  .drawer {
+    max-width: 100%;
+  }
+  table.data-table th,
+  table.data-table td {
+    padding: 0.65rem 0.65rem;
+    font-size: 0.82rem;
   }
 }
 
+/* Native-App Style Fixed Bottom Navigation Bar for Mobile & Small Tablets */
 .mobile-nav {
   display: none;
-  position: sticky;
-  top: 63px;
-  z-index: 85;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--aqua-border);
-  padding: 0.45rem 0.75rem;
-  gap: 0.35rem;
-  overflow-x: auto;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 92;
+  grid-template-columns: repeat(6, 1fr);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(16px);
+  border-top: 1px solid var(--aqua-border);
+  box-shadow: 0 -6px 24px rgba(15, 72, 80, 0.08);
+  padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+  gap: 0.15rem;
 }
 
 .mobile-nav .nav-btn {
-  flex: 1;
-  text-align: center;
-  font-size: 0.82rem;
-  padding: 0.48rem 0.55rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0.38rem 0.15rem;
+  border-radius: 12px;
+  line-height: 1.1;
   white-space: nowrap;
+}
+
+.mobile-nav .nav-btn .m-ico {
+  font-size: 1.1rem;
+  line-height: 1;
 }

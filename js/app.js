@@ -123,7 +123,7 @@ function setView(viewName) {
   });
 
   updateFloatingBookingBar();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 // ---------- Render Settings & Home ----------
@@ -530,7 +530,7 @@ function goToBookingStep(step) {
   if (step === 3) renderDateAndSlotsStep();
   if (step === 4) renderBookingCheckoutStep();
   updateFloatingBookingBar();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 function renderServiceCatalog() {

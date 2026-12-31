@@ -39,13 +39,22 @@
 
   <!-- Admin App Shell -->
   <div id="adminAppShell" class="admin-layout" style="display:none;">
-    <aside class="admin-sidebar">
-      <div style="display:flex; align-items:center; gap:0.65rem; padding:0.4rem 0.5rem 1rem; border-bottom:1px solid rgba(255,255,255,0.14); margin-bottom:0.5rem;">
-        <img src="./assets/logo.jpg" alt="Logo" style="width:38px; height:38px; border-radius:10px; background:#fff;" />
-        <div>
-          <strong style="font-family:var(--font-display); font-size:1.25rem; display:block; line-height:1;">Alma Estética</strong>
-          <small id="sidebarCloudStatus" style="font-size:0.74rem; opacity:0.85;">Modo Local</small>
+    <div class="admin-mobile-bar">
+      <button type="button" class="btn btn-sm" id="openAdminMenuBtn" style="background:rgba(255,255,255,0.16); color:#fff; padding:0.45rem 0.8rem;">☰ Menú</button>
+      <strong id="mobileAdminTitle" style="font-family:var(--font-display); font-size:1.3rem;">Alma Estética</strong>
+      <a href="./index.html" class="btn btn-sm" style="background:rgba(255,255,255,0.14); color:#fff; padding:0.4rem 0.7rem;">🌐 Web</a>
+    </div>
+    <div class="admin-drawer-backdrop" id="adminDrawerBackdrop"></div>
+    <aside class="admin-sidebar" id="adminSidebar">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:0.65rem; padding:0.4rem 0.5rem 1rem; border-bottom:1px solid rgba(255,255,255,0.14); margin-bottom:0.5rem;">
+        <div style="display:flex; align-items:center; gap:0.65rem;">
+          <img src="./assets/logo.jpg" alt="Logo" style="width:38px; height:38px; border-radius:10px; background:#fff;" />
+          <div>
+            <strong style="font-family:var(--font-display); font-size:1.25rem; display:block; line-height:1;">Alma Estética</strong>
+            <small id="sidebarCloudStatus" style="font-size:0.74rem; opacity:0.85;">Modo Local</small>
+          </div>
         </div>
+        <button type="button" id="closeAdminMenuBtn" class="btn btn-sm" style="display:none; background:rgba(255,255,255,0.14); color:#fff; padding:0.3rem 0.6rem;">✕</button>
       </div>
 
       <button class="admin-nav-btn active" data-tab="dashboard" data-roles="owner,reception">📊 Resumen</button>
