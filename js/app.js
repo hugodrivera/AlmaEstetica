@@ -3,7 +3,16 @@
 // ============================================================================
 
 import { db } from './db.js';
-import { formatARS, formatDuration, generateCode, cleanWhatsAppUrl } from './config.js';
+import {
+  formatARS,
+  formatDuration,
+  generateCode,
+  cleanWhatsAppUrl,
+  normalizeSearchText,
+  formatPersonName,
+  formatFullNameInput,
+  normalizeArPhone
+} from './config.js';
 import { SEED_REVIEWS } from './data-seed.js';
 
 const state = {
@@ -234,11 +243,11 @@ function openEquipmentDetail(slug) {
   const benefits = Array.isArray(eq.benefits_json) ? eq.benefits_json : [];
   const zones = Array.isArray(eq.zones_json) ? eq.zones_json : [];
 
-  // Match real services from Supabase catalog
-  const q = String(eq.related_service_query || eq.name || '').toLowerCase().trim();
+  // Match real services from Supabase catalog (accent-insensitive)
+  const q = normalizeSearchText(eq.related_service_query || eq.name || '');
   const relatedServices = q
     ? state.services.filter(
-        (s) => s.name.toLowerCase().includes(q) || s.category.toLowerCase().includes(q)
+        (s) => normalizeSearchText(s.name).includes(q) || normalizeSearchText(s.category).includes(q)
       )
     : [];
 
@@ -550,15 +559,15 @@ function renderServiceCatalog() {
   ].join('');
   $('serviceCategoryPills').innerHTML = pillsHtml;
 
-  // Filtered services
-  const q = state.serviceSearch.trim().toLowerCase();
+  // Filtered services (accent-insensitive)
+  const q = normalizeSearchText(state.serviceSearch);
   const filtered = state.services.filter((s) => {
     if (state.serviceCategory !== 'ALL' && s.category !== state.serviceCategory) return false;
     if (!q) return true;
     return (
-      s.name.toLowerCase().includes(q) ||
-      s.category.toLowerCase().includes(q) ||
-      (s.description || '').toLowerCase().includes(q)
+      normalizeSearchText(s.name).includes(q) ||
+      normalizeSearchText(s.category).includes(q) ||
+      normalizeSearchText(s.description || '').includes(q)
     );
   });
 
@@ -856,10 +865,12 @@ async function handleBookingSubmit(e) {
   }
 
   const code = generateCode('ALMA');
+  const formattedClientName = formatPersonName(name, lastName);
+  const normalizedPhone = normalizeArPhone(phone).display || phone;
   const apptPayload = {
     code,
-    client_name: `${name} ${lastName}`.trim(),
-    client_phone: phone,
+    client_name: formattedClientName,
+    client_phone: normalizedPhone,
     client_email: email,
     notes,
     professional_id: assignedProf ? assignedProf.id : null,
@@ -1188,8 +1199,8 @@ async function handleStoreCheckoutSubmit(e) {
   const code = generateCode('PED');
   const order = {
     code,
-    client_name: $('coName').value.trim(),
-    client_phone: $('coPhone').value.trim(),
+    client_name: formatFullNameInput($('coName').value),
+    client_phone: normalizeArPhone($('coPhone').value).display || $('coPhone').value.trim(),
     client_email: '',
     delivery_method: $('coDelivery').value,
     delivery_address: $('coAddress')?.value.trim() || '',

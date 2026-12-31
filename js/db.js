@@ -2,7 +2,14 @@
 // Capa de Datos Unificada: Supabase (Nube) + LocalStorage (Demo / Offline)
 // ============================================================================
 
-import { getCloudConfig, DEFAULT_CONFIG } from './config.js';
+import {
+  getCloudConfig,
+  DEFAULT_CONFIG,
+  formatFullNameInput,
+  formatServiceName,
+  formatCategoryName,
+  normalizeArPhone
+} from './config.js';
 import {
   SEED_SETTINGS,
   SEED_PROFESSIONALS,
@@ -235,8 +242,8 @@ export const db = {
 
   async saveService(srv) {
     const payload = {
-      category: String(srv.category || 'OTROS').trim(),
-      name: String(srv.name || '').trim(),
+      category: formatCategoryName(srv.category || 'Otros'),
+      name: formatServiceName(srv.name || ''),
       description: String(srv.description || '').trim(),
       image_url: srv.image_url || '',
       duration_min: Number(srv.duration_min) || 30,
@@ -402,7 +409,7 @@ export const db = {
 
   async saveProduct(prod) {
     const payload = {
-      category: String(prod.category || 'Alma Skin · Facial').trim(),
+      category: formatCategoryName(prod.category || 'Alma Skin · Facial'),
       name: String(prod.name || '').trim(),
       description: String(prod.description || '').trim(),
       price: Number(prod.price) || 0,
@@ -588,20 +595,35 @@ export const db = {
   // ---------- CLIENTS (CRM) & SESSION PACKS ----------
   async getClients() {
     if (this.isCloud()) {
-      const { data, error } = await supabaseClient.from('clients').select('*').order('full_name');
-      if (!error && data) return data;
+      const PAGE_SIZE = 1000;
+      const all = [];
+      for (let from = 0; from < 20000; from += PAGE_SIZE) {
+        const { data, error } = await supabaseClient
+          .from('clients')
+          .select('*')
+          .order('full_name', { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
+        if (error || !data) break;
+        all.push(...data);
+        if (data.length < PAGE_SIZE) break;
+      }
+      if (all.length) return all;
     }
     return readLocal('alma_v1_clients', []);
   },
 
   async saveClient(client) {
-    const phoneNorm = String(client.phone || '').replace(/\D/g, '');
+    const parsedPhone = normalizeArPhone(client.phone);
+    const formattedName = formatFullNameInput(client.full_name);
     const payload = {
-      full_name: String(client.full_name || '').trim(),
+      full_name: formattedName,
       dni: String(client.dni || '').trim(),
-      phone: String(client.phone || '').trim(),
-      phone_normalized: phoneNorm || uid('tel'),
-      email: String(client.email || '').trim(),
+      phone: parsedPhone.display || String(client.phone || '').trim(),
+      phone_normalized:
+        client.phone_normalized && !parsedPhone.normalized
+          ? client.phone_normalized
+          : parsedPhone.normalized || uid('sin-tel'),
+      email: String(client.email || '').trim().toLowerCase(),
       birthdate: String(client.birthdate || '').trim(),
       gender: String(client.gender || '').trim(),
       address: String(client.address || '').trim(),
@@ -622,7 +644,11 @@ export const db = {
     };
     if (this.isCloud()) {
       if (client.id) {
-        const { data, error } = await supabaseClient.from('clients').update(payload).eq('id', client.id).select().single();
+        const updatePayload = { ...payload };
+        if (client.preserve_phone_normalized) {
+          updatePayload.phone_normalized = client.preserve_phone_normalized;
+        }
+        const { data, error } = await supabaseClient.from('clients').update(updatePayload).eq('id', client.id).select().single();
         if (error) throw new Error(error.message);
         return data;
       }

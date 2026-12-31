@@ -11,7 +11,12 @@ import {
   cleanWhatsAppUrl,
   getCloudConfig,
   saveCloudConfig,
-  clearCloudConfig
+  clearCloudConfig,
+  normalizeSearchText,
+  formatPersonName,
+  parsePersonName,
+  formatServiceName,
+  formatCategoryName
 } from './config.js';
 
 const POST_CARE_TEMPLATES = {
@@ -68,6 +73,7 @@ const state = {
   serviceSearch: '',
   serviceCat: 'ALL',
   clientSearch: '',
+  clientPage: 1,
   statsPeriod: 'month',
   apptDate: new Date().toISOString().slice(0, 10),
   apptStatus: 'ALL'
@@ -1150,28 +1156,62 @@ function getClientHistory(client) {
 function renderClientsAndPacks() {
   const wrap = $('clientsTableWrap');
   if (!wrap) return;
-  const q = state.clientSearch.trim().toLowerCase();
-  const filtered = state.clients.filter((c) => {
+  const q = normalizeSearchText(state.clientSearch);
+  const sorted = [...state.clients].sort((a, b) =>
+    String(a.full_name || '').localeCompare(String(b.full_name || ''), 'es', { sensitivity: 'base' })
+  );
+  const filtered = sorted.filter((c) => {
     if (!q) return true;
     return (
-      c.full_name.toLowerCase().includes(q) ||
-      (c.dni || '').toLowerCase().includes(q) ||
-      (c.phone || '').toLowerCase().includes(q) ||
-      (c.instagram_handle || '').toLowerCase().includes(q) ||
-      (c.client_goals || '').toLowerCase().includes(q) ||
-      (c.cosmetic_notes || '').toLowerCase().includes(q)
+      normalizeSearchText(c.full_name).includes(q) ||
+      normalizeSearchText(c.dni || '').includes(q) ||
+      normalizeSearchText(c.phone || '').includes(q) ||
+      normalizeSearchText(c.email || '').includes(q) ||
+      normalizeSearchText(c.instagram_handle || '').includes(q) ||
+      normalizeSearchText(c.client_goals || '').includes(q) ||
+      normalizeSearchText(c.cosmetic_notes || '').includes(q)
     );
   });
 
   if (!filtered.length) {
-    wrap.innerHTML =
-      '<div style="padding:2rem; text-align:center; color:var(--muted);">Aún no hay clientes registrados. Se crean solos al sacar un turno o comprar, o podés cargarlos con "+ Nuevo Cliente".</div>';
+    wrap.innerHTML = q
+      ? `<div style="padding:2rem; text-align:center; color:var(--muted);">No encontramos clientes que coincidan con "<strong>${escapeHtml(state.clientSearch)}</strong>".</div>`
+      : '<div style="padding:2rem; text-align:center; color:var(--muted);">Aún no hay clientes registrados. Se crean solos al sacar un turno o comprar, o podés cargarlos con "+ Nuevo Cliente".</div>';
   } else {
+    const PAGE_SIZE = 50;
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    state.clientPage = Math.min(Math.max(1, Number(state.clientPage) || 1), totalPages);
+    const startIdx = (state.clientPage - 1) * PAGE_SIZE;
+    const pageRows = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+    const fromNum = startIdx + 1;
+    const toNum = Math.min(startIdx + PAGE_SIZE, filtered.length);
+
+    const pagerHtml =
+      totalPages > 1
+        ? `<div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; padding:0.65rem 0.25rem; font-size:0.84rem; color:var(--muted);">
+             <span>Mostrando <strong>${fromNum}–${toNum}</strong> de <strong>${filtered.length}</strong> clientes ${q ? `(filtrados de ${state.clients.length})` : ''} · Orden alfabético A–Z</span>
+             <div style="display:flex; align-items:center; gap:0.4rem;">
+               <button class="btn btn-outline btn-sm" data-client-page="${state.clientPage - 1}" ${state.clientPage <= 1 ? 'disabled' : ''}>← Anterior</button>
+               <span style="padding:0 0.45rem; font-weight:700; color:var(--aqua-ink);">Pág. ${state.clientPage} / ${totalPages}</span>
+               <button class="btn btn-outline btn-sm" data-client-page="${state.clientPage + 1}" ${state.clientPage >= totalPages ? 'disabled' : ''}>Siguiente →</button>
+             </div>
+           </div>`
+        : `<div style="padding:0.45rem 0.25rem; font-size:0.84rem; color:var(--muted);">Mostrando <strong>${filtered.length}</strong> ${filtered.length === 1 ? 'cliente' : 'clientes'} ${q ? `(filtrados de ${state.clients.length})` : ''} · Orden alfabético A–Z</div>`;
+
+    const formatDisplayNameHtml = (fullName) => {
+      if (String(fullName || '').includes(',')) {
+        const [last, ...rest] = String(fullName).split(',');
+        return `<strong>${escapeHtml(last.trim())}</strong>, ${escapeHtml(rest.join(',').trim())}`;
+      }
+      return `<strong>${escapeHtml(fullName)}</strong>`;
+    };
+
     wrap.innerHTML = `
+      ${pagerHtml}
       <table class="data-table">
         <thead>
           <tr>
-            <th>Cliente</th>
+            <th>Cliente (APELLIDO, Nombre)</th>
             <th>Contacto / Redes</th>
             <th>Perfil Clínico y Estético</th>
             <th>Historial</th>
@@ -1180,21 +1220,22 @@ function renderClientsAndPacks() {
           </tr>
         </thead>
         <tbody>
-          ${filtered
+          ${pageRows
             .map((c) => {
               const { appts, orders, packs } = getClientHistory(c);
               const activePacks = packs.filter((p) => p.status === 'activo');
               const hasMedAlert = Boolean((c.allergies || '').trim() || (c.medications || '').trim() || (c.medical_conditions || '').trim());
-              const waUrl = cleanWhatsAppUrl(c.phone, `¡Hola ${c.full_name}! Te escribimos de Alma Estética 🦋`);
+              const greetingName = parsePersonName(c.full_name).firstName || c.full_name;
+              const waUrl = c.phone ? cleanWhatsAppUrl(c.phone, `¡Hola ${greetingName}! Te escribimos de Alma Estética 🦋`) : '';
               return `
                 <tr>
                   <td>
-                    <strong>${escapeHtml(c.full_name)}</strong>
+                    ${formatDisplayNameHtml(c.full_name)}
                     ${c.dni ? `<br/><small style="color:var(--muted);">DNI: ${escapeHtml(c.dni)}</small>` : ''}
                     ${c.birthdate ? `<br/><small style="color:var(--muted);">🎂 ${escapeHtml(c.birthdate)}</small>` : ''}
                   </td>
                   <td>
-                    ${escapeHtml(c.phone)}
+                    ${c.phone ? escapeHtml(c.phone) : '<small style="color:var(--muted);">Sin teléfono</small>'}
                     ${c.instagram_handle ? `<br/><small style="color:var(--aqua-deep); font-weight:600;">📸 ${escapeHtml(c.instagram_handle)}</small>` : ''}
                     ${c.email ? `<br/><small style="color:var(--muted);">${escapeHtml(c.email)}</small>` : ''}
                   </td>
@@ -1211,14 +1252,15 @@ function renderClientsAndPacks() {
                     <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
                       <button class="btn btn-primary btn-sm" data-view-client="${c.id}">Ver Ficha</button>
                       <button class="btn btn-outline btn-sm" data-edit-client="${c.id}">Editar</button>
-                      <a href="${waUrl}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">💬</a>
+                      ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">💬</a>` : ''}
                     </div>
                   </td>
                 </tr>`;
             })
             .join('')}
         </tbody>
-      </table>`;
+      </table>
+      ${totalPages > 1 ? pagerHtml : ''}`;
   }
 
   const packsGrid = $('activePacksGrid');
@@ -1253,22 +1295,27 @@ function renderClientsAndPacks() {
 function openClientFormModal(client = null) {
   const skinOpts = ['', 'Normal', 'Seca', 'Grasa', 'Mixta', 'Sensible', 'Acnéica', 'Rosácea', 'Madura / Fotoenvejecida'];
   const photoOpts = ['', 'I (Muy clara, siempre se quema)', 'II (Clara, se quema fácil)', 'III (Intermedia, broncea gradual)', 'IV (Trigueña, broncea fácil)', 'V (Morena oscura)', 'VI (Muy oscura)'];
-  const refOpts = ['', 'Instagram', 'Recomendación de conocido/a', 'Google / Maps', 'Pasó por el local', 'WhatsApp / Promo', 'Otro'];
+  const refOpts = ['', 'Instagram', 'Recomendación de conocido/a', 'Google / Maps', 'Pasó por el local', 'WhatsApp / Promo', 'AgendaPro', 'Otro'];
+  const parsedName = parsePersonName(client?.full_name || '');
   openModal(
     client ? `Editar Ficha: ${client.full_name}` : 'Nuevo Cliente — Ficha Completa',
     `
     <form id="clientForm">
       <h4 style="margin:0 0 0.65rem; color:var(--aqua-ink); border-bottom:1px solid var(--aqua-border); padding-bottom:0.3rem;">1. Datos Personales y Contacto</h4>
       <div class="form-grid">
-        <div class="form-field"><label>Nombre y Apellido *</label><input id="cfName" class="input-control" value="${escapeHtml(client?.full_name || '')}" required /></div>
+        <div class="form-field"><label>Apellido(s) *</label><input id="cfLastName" class="input-control" value="${escapeHtml(parsedName.lastName)}" required placeholder="Ej: Gómez" /></div>
+        <div class="form-field"><label>Nombre(s) *</label><input id="cfFirstName" class="input-control" value="${escapeHtml(parsedName.firstName)}" required placeholder="Ej: María José" /></div>
+      </div>
+      <div id="cfNamePreview" style="font-size:0.8rem; color:var(--aqua-deep); margin:-0.35rem 0 0.75rem; font-weight:600;">✨ Se guardará ordenado como: <span id="cfNamePreviewVal">${escapeHtml(formatPersonName(parsedName.firstName, parsedName.lastName) || 'APELLIDO, Nombre')}</span></div>
+      <div class="form-grid">
+        <div class="form-field"><label>WhatsApp</label><input id="cfPhone" class="input-control" value="${escapeHtml(client?.phone || '')}" placeholder="Ej: 3865506946" /></div>
         <div class="form-field"><label>DNI / Documento</label><input id="cfDni" class="input-control" value="${escapeHtml(client?.dni || '')}" placeholder="Ej: 35.123.456" /></div>
       </div>
       <div class="form-grid">
-        <div class="form-field"><label>WhatsApp *</label><input id="cfPhone" class="input-control" value="${escapeHtml(client?.phone || '')}" required placeholder="3815551234" /></div>
         <div class="form-field"><label>Email</label><input type="email" id="cfEmail" class="input-control" value="${escapeHtml(client?.email || '')}" /></div>
+        <div class="form-field"><label>Fecha de nacimiento</label><input id="cfBirth" class="input-control" value="${escapeHtml(client?.birthdate || '')}" placeholder="Ej: 15/05/1992" /></div>
       </div>
       <div class="form-grid">
-        <div class="form-field"><label>Fecha de nacimiento</label><input id="cfBirth" class="input-control" value="${escapeHtml(client?.birthdate || '')}" placeholder="Ej: 15/05/1992" /></div>
         <div class="form-field"><label>Género (opcional)</label>
           <select id="cfGender" class="input-control">
             <option value="" ${!client?.gender ? 'selected' : ''}>Sin especificar</option>
@@ -1277,19 +1324,17 @@ function openClientFormModal(client = null) {
             <option value="Otro / No binario" ${client?.gender === 'Otro / No binario' ? 'selected' : ''}>Otro / No binario</option>
           </select>
         </div>
+        <div class="form-field"><label>Instagram del cliente</label><input id="cfIg" class="input-control" value="${escapeHtml(client?.instagram_handle || '')}" placeholder="@usuario" /></div>
       </div>
       <div class="form-grid">
-        <div class="form-field"><label>Instagram del cliente</label><input id="cfIg" class="input-control" value="${escapeHtml(client?.instagram_handle || '')}" placeholder="@usuario" /></div>
         <div class="form-field"><label>¿Cómo nos conoció?</label>
           <select id="cfRef" class="input-control">
             ${refOpts.map((o) => `<option value="${escapeHtml(o)}" ${client?.referral_source === o ? 'selected' : ''}>${o || 'Seleccionar...'}</option>`).join('')}
           </select>
         </div>
-      </div>
-      <div class="form-grid">
         <div class="form-field"><label>Dirección / Localidad</label><input id="cfAddress" class="input-control" value="${escapeHtml(client?.address || '')}" placeholder="Ej: Concepción, Tucumán" /></div>
-        <div class="form-field"><label>Contacto de emergencia</label><input id="cfEmergency" class="input-control" value="${escapeHtml(client?.emergency_contact || '')}" placeholder="Nombre y teléfono" /></div>
       </div>
+      <div class="form-field"><label>Contacto de emergencia</label><input id="cfEmergency" class="input-control" value="${escapeHtml(client?.emergency_contact || '')}" placeholder="Nombre y teléfono" /></div>
 
       <h4 style="margin:1rem 0 0.65rem; color:var(--danger); border-bottom:1px solid var(--danger-bg); padding-bottom:0.3rem;">2. Historia Clínica y Contraindicaciones</h4>
       <div class="form-grid">
@@ -1321,13 +1366,24 @@ function openClientFormModal(client = null) {
     </form>`
   );
 
+  const updateNamePreview = () => {
+    const formatted = formatPersonName($('cfFirstName').value, $('cfLastName').value);
+    $('cfNamePreviewVal').textContent = formatted || 'APELLIDO, Nombre';
+  };
+  $('cfLastName')?.addEventListener('input', updateNamePreview);
+  $('cfFirstName')?.addEventListener('input', updateNamePreview);
+
   $('clientForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const formattedFullName = formatPersonName($('cfFirstName').value, $('cfLastName').value);
+    const phoneInput = $('cfPhone').value.trim();
+    const phoneUnchanged = Boolean(client?.id && phoneInput === (client?.phone || '').trim());
     await db.saveClient({
       id: client?.id,
-      full_name: $('cfName').value.trim(),
+      full_name: formattedFullName,
       dni: $('cfDni').value.trim(),
-      phone: $('cfPhone').value.trim(),
+      phone: phoneInput,
+      preserve_phone_normalized: phoneUnchanged ? client.phone_normalized : undefined,
       email: $('cfEmail').value.trim(),
       birthdate: $('cfBirth').value.trim(),
       gender: $('cfGender').value,
@@ -1347,7 +1403,7 @@ function openClientFormModal(client = null) {
       cosmetic_notes: $('cfNotes').value.trim()
     });
     closeModal();
-    toast('Ficha del cliente guardada ✓');
+    toast(`Ficha guardada: ${formattedFullName} ✓`);
     await refreshAll();
   });
 }
@@ -2048,11 +2104,11 @@ function renderServices() {
     `<option value="ALL">Todas las categorías (${state.services.length})</option>` +
     cats.map((c) => `<option value="${escapeHtml(c)}" ${state.serviceCat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
 
-  const q = state.serviceSearch.trim().toLowerCase();
+  const q = normalizeSearchText(state.serviceSearch);
   const filtered = state.services.filter((s) => {
     if (state.serviceCat !== 'ALL' && s.category !== state.serviceCat) return false;
     if (!q) return true;
-    return s.name.toLowerCase().includes(q) || s.category.toLowerCase().includes(q);
+    return normalizeSearchText(s.name).includes(q) || normalizeSearchText(s.category).includes(q);
   });
 
   $('servicesTableWrap').innerHTML = `
@@ -2104,10 +2160,11 @@ function openServiceModal(srv = null) {
     <form id="serviceForm">
       <div class="form-field">
         <label>Categoría *</label>
-        <input id="sfCat" list="catList" class="input-control" value="${escapeHtml(srv?.category || '')}" required placeholder="Ej: TRATAMIENTOS FACIALES" />
+        <input id="sfCat" list="catList" class="input-control" value="${escapeHtml(srv?.category || '')}" required placeholder="Ej: Tratamientos Faciales" />
         <datalist id="catList">${cats.map((c) => `<option value="${escapeHtml(c)}">`).join('')}</datalist>
       </div>
-      <div class="form-field"><label>Nombre del servicio *</label><input id="sfName" class="input-control" value="${escapeHtml(srv?.name || '')}" required /></div>
+      <div class="form-field"><label>Nombre del servicio *</label><input id="sfName" class="input-control" value="${escapeHtml(srv?.name || '')}" required placeholder="Ej: Limpieza Facial Premium" /></div>
+      <div id="sfFormatPreview" style="font-size:0.79rem; color:var(--aqua-deep); margin:-0.35rem 0 0.7rem;">✨ Se ordena automáticamente (mayúsculas, tildes y siglas como HIFU, Láser, LED, x10): <strong id="sfFormatPreviewVal">${escapeHtml(srv?.name ? `${formatCategoryName(srv.category)} · ${formatServiceName(srv.name)}` : 'Escribí para ver cómo quedará')}</strong></div>
       <div class="form-field"><label>Descripción breve</label><textarea id="sfDesc" class="input-control" rows="2">${escapeHtml(srv?.description || '')}</textarea></div>
       <div class="form-grid">
         <div class="form-field"><label>Precio ($ ARS) *</label><input type="number" id="sfPrice" class="input-control" value="${srv?.price ?? 0}" min="0" required /></div>
@@ -2144,6 +2201,14 @@ function openServiceModal(srv = null) {
     $('sfImageUrl').value = '';
     $('sfImgPreview').style.display = 'none';
   });
+
+  const updateSrvPreview = () => {
+    const c = formatCategoryName($('sfCat').value);
+    const n = formatServiceName($('sfName').value);
+    $('sfFormatPreviewVal').textContent = n ? `${c} · ${n}` : 'Escribí para ver cómo quedará';
+  };
+  $('sfCat')?.addEventListener('input', updateSrvPreview);
+  $('sfName')?.addEventListener('input', updateSrvPreview);
 
   $('serviceForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -3110,6 +3175,7 @@ function bindAdminEvents() {
   });
   $('clientSearchInput')?.addEventListener('input', (e) => {
     state.clientSearch = e.target.value;
+    state.clientPage = 1;
     renderClientsAndPacks();
   });
   $('statsPeriodSelect')?.addEventListener('change', (e) => {
@@ -3336,6 +3402,13 @@ function bindAdminEvents() {
         toast('Evolución eliminada');
         await openClientDetailModal(delProg.dataset.clientId);
       }
+      return;
+    }
+    const cliPageBtn = e.target.closest('[data-client-page]');
+    if (cliPageBtn && !cliPageBtn.disabled) {
+      state.clientPage = Number(cliPageBtn.dataset.clientPage) || 1;
+      renderClientsAndPacks();
+      $('clientsTableWrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     const viewCli = e.target.closest('[data-view-client]');
