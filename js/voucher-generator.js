@@ -213,7 +213,7 @@ export async function generateReceiptPNG({
   let y = 200;
   ctx.fillStyle = '#0f4850';
   ctx.font = '700 22px sans-serif';
-  ctx.fillText(`Clienta: ${clientName || ''}`, 48, y);
+  ctx.fillText(`Cliente: ${clientName || ''}`, 48, y);
   y += 30;
   ctx.fillStyle = '#5d787d';
   ctx.font = '500 17px sans-serif';

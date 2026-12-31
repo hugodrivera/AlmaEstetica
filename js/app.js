@@ -1,5 +1,5 @@
 // ============================================================================
-// Alma Estética — Lógica Principal de Clientas (Inicio, Turnos, Tienda, Carrito)
+// Alma Estética — Lógica Principal de Clientes (Inicio, Turnos, Tienda, Carrito)
 // ============================================================================
 
 import { db } from './db.js';
@@ -896,7 +896,7 @@ async function handleBookingSubmit(e) {
     };
 
     $('confirmedSummaryBox').innerHTML = `
-      <div><strong>Clienta:</strong> ${escapeHtml(apptPayload.client_name)}</div>
+      <div><strong>Cliente:</strong> ${escapeHtml(apptPayload.client_name)}</div>
       <div><strong>Fecha y hora:</strong> ${escapeHtml(formatDateNice(apptPayload.appointment_date))} a las ${escapeHtml(apptPayload.start_time)} hs</div>
       <div><strong>Profesional:</strong> ${escapeHtml(apptPayload.professional_name)}</div>
       <div><strong>Servicios:</strong> ${apptPayload.services_json.map((x) => escapeHtml(x.name)).join(', ')}</div>

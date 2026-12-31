@@ -251,7 +251,7 @@ function renderDashboard() {
       <div class="kpi-value">${todayAppts.length} <span style="font-size:1rem; color:var(--aqua-mid);">/ ${tomorrowAppts.length}</span></div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Clientas registradas</div>
+      <div class="kpi-label">Clientes registrados</div>
       <div class="kpi-value">${state.clients.length}</div>
     </div>
     <div class="kpi-card">
@@ -468,7 +468,7 @@ function renderMyBoard() {
         : `<p style="font-size:0.83rem; color:var(--muted);">Facturación generada este mes: <strong>${formatARS(myRevenue)}</strong> · Comisión estimada: <strong>${formatARS(myCommission)}</strong>.</p>`
     }
     <div style="font-size:0.82rem; color:var(--aqua-deep); background:var(--aqua-mist); border:1px solid var(--aqua-border); padding:0.7rem 0.9rem; border-radius:10px;">
-      💡 Recordá cargar fotos de evolución en la ficha de cada clienta y registrar cualquier insumo retirado para cabina.
+      💡 Recordá cargar fotos de evolución en la ficha de cada cliente y registrar cualquier insumo retirado para cabina.
     </div>
   `;
 
@@ -702,7 +702,7 @@ function openStaffUserModal(user = null) {
         <div class="form-field"><label>Rol / Permisos *</label>
           <select id="suRole" class="input-control">
             <option value="staff" ${user?.role === 'staff' ? 'selected' : ''}>👩‍⚕️ Empleada (solo su agenda, fichas, fichaje, checklist)</option>
-            <option value="reception" ${user?.role === 'reception' ? 'selected' : ''}>📋 Recepción (agenda completa, clientas, pedidos, sin caja)</option>
+            <option value="reception" ${user?.role === 'reception' ? 'selected' : ''}>📋 Recepción (agenda completa, clientes, pedidos, sin caja)</option>
             <option value="owner" ${user?.role === 'owner' ? 'selected' : ''}>👑 Dueño / Admin (acceso total a caja, gastos y precios)</option>
           </select>
         </div>
@@ -896,7 +896,7 @@ function renderAppointments() {
       <thead>
         <tr>
           <th>Fecha / Hora</th>
-          <th>Clienta</th>
+          <th>Cliente</th>
           <th>Servicios</th>
           <th>Profesional</th>
           <th>Total / Pago</th>
@@ -1049,7 +1049,7 @@ function openManualApptModal() {
     `
     <form id="manualApptForm">
       <div class="form-grid">
-        <div class="form-field"><label>Nombre Clienta *</label><input id="maName" class="input-control" required /></div>
+        <div class="form-field"><label>Nombre Cliente *</label><input id="maName" class="input-control" required /></div>
         <div class="form-field"><label>WhatsApp *</label><input id="maPhone" class="input-control" required /></div>
       </div>
       <div class="form-field">
@@ -1135,22 +1135,25 @@ function renderClientsAndPacks() {
     if (!q) return true;
     return (
       c.full_name.toLowerCase().includes(q) ||
+      (c.dni || '').toLowerCase().includes(q) ||
       (c.phone || '').toLowerCase().includes(q) ||
+      (c.instagram_handle || '').toLowerCase().includes(q) ||
+      (c.client_goals || '').toLowerCase().includes(q) ||
       (c.cosmetic_notes || '').toLowerCase().includes(q)
     );
   });
 
   if (!filtered.length) {
     wrap.innerHTML =
-      '<div style="padding:2rem; text-align:center; color:var(--muted);">Aún no hay clientas registradas. Se crean solas al sacar un turno o comprar, o podés cargarlas con "+ Nueva Clienta".</div>';
+      '<div style="padding:2rem; text-align:center; color:var(--muted);">Aún no hay clientes registrados. Se crean solos al sacar un turno o comprar, o podés cargarlos con "+ Nuevo Cliente".</div>';
   } else {
     wrap.innerHTML = `
       <table class="data-table">
         <thead>
           <tr>
-            <th>Clienta</th>
-            <th>WhatsApp / Email</th>
-            <th>Ficha Piel / Notas</th>
+            <th>Cliente</th>
+            <th>Contacto / Redes</th>
+            <th>Perfil Clínico y Estético</th>
             <th>Historial</th>
             <th>Packs Activos</th>
             <th>Acciones</th>
@@ -1161,15 +1164,26 @@ function renderClientsAndPacks() {
             .map((c) => {
               const { appts, orders, packs } = getClientHistory(c);
               const activePacks = packs.filter((p) => p.status === 'activo');
+              const hasMedAlert = Boolean((c.allergies || '').trim() || (c.medications || '').trim() || (c.medical_conditions || '').trim());
               const waUrl = cleanWhatsAppUrl(c.phone, `¡Hola ${c.full_name}! Te escribimos de Alma Estética 🦋`);
               return `
                 <tr>
-                  <td><strong>${escapeHtml(c.full_name)}</strong>${c.birthdate ? `<br/><small style="color:var(--muted);">🎂 ${escapeHtml(c.birthdate)}</small>` : ''}</td>
-                  <td>${escapeHtml(c.phone)}${c.email ? `<br/><small style="color:var(--muted);">${escapeHtml(c.email)}</small>` : ''}</td>
                   <td>
-                    ${c.skin_type ? `<span class="status-badge status-confirmado">${escapeHtml(c.skin_type)}</span>` : ''}
-                    ${c.allergies ? `<div style="font-size:0.78rem; color:var(--danger);">⚠️ ${escapeHtml(c.allergies)}</div>` : ''}
-                    ${c.cosmetic_notes ? `<div style="font-size:0.78rem; color:var(--muted);">${escapeHtml(c.cosmetic_notes.slice(0, 70))}</div>` : ''}
+                    <strong>${escapeHtml(c.full_name)}</strong>
+                    ${c.dni ? `<br/><small style="color:var(--muted);">DNI: ${escapeHtml(c.dni)}</small>` : ''}
+                    ${c.birthdate ? `<br/><small style="color:var(--muted);">🎂 ${escapeHtml(c.birthdate)}</small>` : ''}
+                  </td>
+                  <td>
+                    ${escapeHtml(c.phone)}
+                    ${c.instagram_handle ? `<br/><small style="color:var(--aqua-deep); font-weight:600;">📸 ${escapeHtml(c.instagram_handle)}</small>` : ''}
+                    ${c.email ? `<br/><small style="color:var(--muted);">${escapeHtml(c.email)}</small>` : ''}
+                  </td>
+                  <td>
+                    ${hasMedAlert ? '<span class="status-badge status-cancelado" style="margin-bottom:3px;">⚠️ Alerta médica</span> ' : ''}
+                    ${c.skin_type ? `<span class="status-badge status-confirmado">${escapeHtml(c.skin_type)}</span> ` : ''}
+                    ${c.phototype ? `<span class="status-badge status-pendiente">Fototipo ${escapeHtml(c.phototype)}</span>` : ''}
+                    ${c.client_goals ? `<div style="font-size:0.78rem; color:var(--ink); margin-top:3px;">🎯 ${escapeHtml(c.client_goals.slice(0, 65))}</div>` : ''}
+                    ${c.cosmetic_notes ? `<div style="font-size:0.76rem; color:var(--muted);">${escapeHtml(c.cosmetic_notes.slice(0, 60))}</div>` : ''}
                   </td>
                   <td><small>${appts.length} turnos · ${orders.length} compras</small></td>
                   <td>${activePacks.length ? activePacks.map((pk) => `<span class="status-badge status-pendiente">${escapeHtml(pk.pack_name)}: ${pk.used_sessions}/${pk.total_sessions}</span>`).join('<br/>') : '<small style="color:var(--muted);">—</small>'}</td>
@@ -1212,29 +1226,78 @@ function renderClientsAndPacks() {
               </div>`;
           })
           .join('')
-      : '<p style="color:var(--muted); grid-column:1/-1;">No hay packs activos registrados todavía. Creá uno cuando una clienta compre un paquete x4, x5 o x10 sesiones.</p>';
+      : '<p style="color:var(--muted); grid-column:1/-1;">No hay packs activos registrados todavía. Creá uno cuando un cliente compre un paquete x4, x5 o x10 sesiones.</p>';
   }
 }
 
 function openClientFormModal(client = null) {
+  const skinOpts = ['', 'Normal', 'Seca', 'Grasa', 'Mixta', 'Sensible', 'Acnéica', 'Rosácea', 'Madura / Fotoenvejecida'];
+  const photoOpts = ['', 'I (Muy clara, siempre se quema)', 'II (Clara, se quema fácil)', 'III (Intermedia, broncea gradual)', 'IV (Trigueña, broncea fácil)', 'V (Morena oscura)', 'VI (Muy oscura)'];
+  const refOpts = ['', 'Instagram', 'Recomendación de conocido/a', 'Google / Maps', 'Pasó por el local', 'WhatsApp / Promo', 'Otro'];
   openModal(
-    client ? `Editar Clienta: ${client.full_name}` : 'Nueva Clienta',
+    client ? `Editar Ficha: ${client.full_name}` : 'Nuevo Cliente — Ficha Completa',
     `
     <form id="clientForm">
+      <h4 style="margin:0 0 0.65rem; color:var(--aqua-ink); border-bottom:1px solid var(--aqua-border); padding-bottom:0.3rem;">1. Datos Personales y Contacto</h4>
       <div class="form-grid">
         <div class="form-field"><label>Nombre y Apellido *</label><input id="cfName" class="input-control" value="${escapeHtml(client?.full_name || '')}" required /></div>
+        <div class="form-field"><label>DNI / Documento</label><input id="cfDni" class="input-control" value="${escapeHtml(client?.dni || '')}" placeholder="Ej: 35.123.456" /></div>
+      </div>
+      <div class="form-grid">
         <div class="form-field"><label>WhatsApp *</label><input id="cfPhone" class="input-control" value="${escapeHtml(client?.phone || '')}" required placeholder="3815551234" /></div>
-      </div>
-      <div class="form-grid">
         <div class="form-field"><label>Email</label><input type="email" id="cfEmail" class="input-control" value="${escapeHtml(client?.email || '')}" /></div>
-        <div class="form-field"><label>Cumpleaños (opcional)</label><input id="cfBirth" class="input-control" value="${escapeHtml(client?.birthdate || '')}" placeholder="Ej: 15/05" /></div>
       </div>
       <div class="form-grid">
-        <div class="form-field"><label>Tipo de piel / Biotipos</label><input id="cfSkin" class="input-control" value="${escapeHtml(client?.skin_type || '')}" placeholder="Ej: Mixta, sensible, acnéica" /></div>
-        <div class="form-field"><label>Alergias / Contraindicaciones</label><input id="cfAllergies" class="input-control" value="${escapeHtml(client?.allergies || '')}" placeholder="Ninguna / Embarazo / etc." /></div>
+        <div class="form-field"><label>Fecha de nacimiento</label><input id="cfBirth" class="input-control" value="${escapeHtml(client?.birthdate || '')}" placeholder="Ej: 15/05/1992" /></div>
+        <div class="form-field"><label>Género (opcional)</label>
+          <select id="cfGender" class="input-control">
+            <option value="" ${!client?.gender ? 'selected' : ''}>Sin especificar</option>
+            <option value="Femenino" ${client?.gender === 'Femenino' ? 'selected' : ''}>Femenino</option>
+            <option value="Masculino" ${client?.gender === 'Masculino' ? 'selected' : ''}>Masculino</option>
+            <option value="Otro / No binario" ${client?.gender === 'Otro / No binario' ? 'selected' : ''}>Otro / No binario</option>
+          </select>
+        </div>
       </div>
-      <div class="form-field"><label>Ficha cosmetológica y notas de seguimiento</label><textarea id="cfNotes" class="input-control" rows="3" placeholder="Tratamientos recomendados, productos usados en cabina, evolución...">${escapeHtml(client?.cosmetic_notes || '')}</textarea></div>
-      <button type="submit" class="btn btn-primary btn-block">Guardar Clienta ✓</button>
+      <div class="form-grid">
+        <div class="form-field"><label>Instagram del cliente</label><input id="cfIg" class="input-control" value="${escapeHtml(client?.instagram_handle || '')}" placeholder="@usuario" /></div>
+        <div class="form-field"><label>¿Cómo nos conoció?</label>
+          <select id="cfRef" class="input-control">
+            ${refOpts.map((o) => `<option value="${escapeHtml(o)}" ${client?.referral_source === o ? 'selected' : ''}>${o || 'Seleccionar...'}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>Dirección / Localidad</label><input id="cfAddress" class="input-control" value="${escapeHtml(client?.address || '')}" placeholder="Ej: Concepción, Tucumán" /></div>
+        <div class="form-field"><label>Contacto de emergencia</label><input id="cfEmergency" class="input-control" value="${escapeHtml(client?.emergency_contact || '')}" placeholder="Nombre y teléfono" /></div>
+      </div>
+
+      <h4 style="margin:1rem 0 0.65rem; color:var(--danger); border-bottom:1px solid var(--danger-bg); padding-bottom:0.3rem;">2. Historia Clínica y Contraindicaciones</h4>
+      <div class="form-grid">
+        <div class="form-field"><label>Alergias (activos, látex, fármacos)</label><input id="cfAllergies" class="input-control" value="${escapeHtml(client?.allergies || '')}" placeholder="Dejar vacío si no refiere" /></div>
+        <div class="form-field"><label>Medicación actual</label><input id="cfMeds" class="input-control" value="${escapeHtml(client?.medications || '')}" placeholder="Ej: Isotretinoína, anticoagulantes..." /></div>
+      </div>
+      <div class="form-field"><label>Antecedentes médicos / Contraindicaciones</label><input id="cfCond" class="input-control" value="${escapeHtml(client?.medical_conditions || '')}" placeholder="Ej: Diabetes, tiroides, marcapasos, queloides, herpes, embarazo/lactancia" /></div>
+      <div class="form-field"><label>Tratamientos estéticos o cirugías previas</label><input id="cfPrev" class="input-control" value="${escapeHtml(client?.previous_treatments || '')}" placeholder="Ej: Botox, ácido hialurónico, lipo post-quirúrgico, láser previo" /></div>
+
+      <h4 style="margin:1rem 0 0.65rem; color:var(--aqua-ink); border-bottom:1px solid var(--aqua-border); padding-bottom:0.3rem;">3. Perfil Estético, Piel y Cabello</h4>
+      <div class="form-grid">
+        <div class="form-field"><label>Biotipo cutáneo (Tipo de piel)</label>
+          <select id="cfSkin" class="input-control">
+            ${skinOpts.map((o) => `<option value="${escapeHtml(o)}" ${client?.skin_type === o ? 'selected' : ''}>${o || 'Sin definir'}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field"><label>Fototipo Fitzpatrick (Láser / Peeling)</label>
+          <select id="cfPhoto" class="input-control">
+            ${photoOpts.map((o) => `<option value="${escapeHtml(o)}" ${client?.phototype === o ? 'selected' : ''}>${o || 'Sin evaluar'}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="form-field"><label>Cuero cabelludo / Cabello (Head Spa &amp; Capilar)</label><input id="cfScalp" class="input-control" value="${escapeHtml(client?.scalp_hair_type || '')}" placeholder="Ej: Cuero cabelludo graso, puntas secas, caída, decolorado" /></div>
+      <div class="form-field"><label>Objetivos del cliente</label><input id="cfGoals" class="input-control" value="${escapeHtml(client?.client_goals || '')}" placeholder="Ej: Reducir papada con HIFU, modelar abdomen, depilación definitiva" /></div>
+      <div class="form-field"><label>Rutina domiciliaria / Productos recomendados</label><textarea id="cfRoutine" class="input-control" rows="2" placeholder="Limpiador, sérum, FPS 50+, cremas que usa en casa...">${escapeHtml(client?.home_care_routine || '')}</textarea></div>
+      <div class="form-field"><label>Notas generales y preferencias</label><textarea id="cfNotes" class="input-control" rows="2" placeholder="Preferencias de trato, sensibilidad al dolor, observaciones...">${escapeHtml(client?.cosmetic_notes || '')}</textarea></div>
+
+      <button type="submit" class="btn btn-primary btn-block">Guardar Ficha Completa ✓</button>
     </form>`
   );
 
@@ -1243,15 +1306,28 @@ function openClientFormModal(client = null) {
     await db.saveClient({
       id: client?.id,
       full_name: $('cfName').value.trim(),
+      dni: $('cfDni').value.trim(),
       phone: $('cfPhone').value.trim(),
       email: $('cfEmail').value.trim(),
       birthdate: $('cfBirth').value.trim(),
-      skin_type: $('cfSkin').value.trim(),
+      gender: $('cfGender').value,
+      address: $('cfAddress').value.trim(),
+      instagram_handle: $('cfIg').value.trim(),
+      referral_source: $('cfRef').value,
+      emergency_contact: $('cfEmergency').value.trim(),
+      skin_type: $('cfSkin').value,
+      phototype: $('cfPhoto').value,
+      scalp_hair_type: $('cfScalp').value.trim(),
       allergies: $('cfAllergies').value.trim(),
+      medications: $('cfMeds').value.trim(),
+      medical_conditions: $('cfCond').value.trim(),
+      previous_treatments: $('cfPrev').value.trim(),
+      client_goals: $('cfGoals').value.trim(),
+      home_care_routine: $('cfRoutine').value.trim(),
       cosmetic_notes: $('cfNotes').value.trim()
     });
     closeModal();
-    toast('Ficha de clienta guardada ✓');
+    toast('Ficha del cliente guardada ✓');
     await refreshAll();
   });
 }
@@ -1262,9 +1338,9 @@ function openNewPackModal(preClient = null) {
     `
     <form id="packForm">
       <div class="form-field">
-        <label>Clienta *</label>
+        <label>Cliente *</label>
         <select id="pkClient" class="input-control" required>
-          <option value="">Seleccionar clienta...</option>
+          <option value="">Seleccionar cliente...</option>
           ${state.clients.map((c) => `<option value="${c.id}" ${preClient?.id === c.id ? 'selected' : ''}>${escapeHtml(c.full_name)} (${escapeHtml(c.phone)})</option>`).join('')}
         </select>
       </div>
@@ -1281,7 +1357,7 @@ function openNewPackModal(preClient = null) {
   $('packForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const cli = state.clients.find((c) => c.id === $('pkClient').value);
-    if (!cli) return toast('Seleccioná una clienta primero.');
+    if (!cli) return toast('Seleccioná un cliente primero.');
     await db.saveClientPack({
       client_id: cli.id,
       client_name: cli.full_name,
@@ -1313,14 +1389,46 @@ async function openClientDetailModal(clientId) {
   ]);
 
   const photosOnly = progress.filter((p) => p.signed_url);
+  const hasMedAlerts = Boolean((c.allergies || '').trim() || (c.medications || '').trim() || (c.medical_conditions || '').trim());
 
   $('adminModalBody').innerHTML = `
     <div style="display:grid; gap:1.15rem;">
-      <div style="background:var(--aqua-mist); border:1px solid var(--aqua-border); border-radius:var(--radius-sm); padding:0.9rem; font-size:0.88rem;">
-        <div><strong>📱 WhatsApp:</strong> ${escapeHtml(c.phone)} ${c.email ? `· <strong>Email:</strong> ${escapeHtml(c.email)}` : ''}</div>
-        <div><strong>🧴 Tipo de piel:</strong> ${escapeHtml(c.skin_type || 'Sin especificar')} · <strong>⚠️ Alergias:</strong> ${escapeHtml(c.allergies || 'Ninguna')}</div>
-        ${c.cosmetic_notes ? `<div style="margin-top:0.4rem;"><strong>📝 Notas:</strong> ${escapeHtml(c.cosmetic_notes)}</div>` : ''}
-        <div style="margin-top:0.5rem; color:var(--aqua-ink);"><strong>💰 Total invertido histórico:</strong> ${formatARS(totalSpent)}</div>
+      ${
+        hasMedAlerts
+          ? `<div style="background:var(--danger-bg); border:1px solid #f5c2be; border-radius:var(--radius-sm); padding:0.85rem 1rem; font-size:0.86rem; color:var(--danger);">
+              <strong style="display:block; margin-bottom:0.3rem;">🚨 ALERTAS MÉDICAS / CONTRAINDICACIONES</strong>
+              ${c.allergies ? `<div>• <strong>Alergias:</strong> ${escapeHtml(c.allergies)}</div>` : ''}
+              ${c.medications ? `<div>• <strong>Medicación:</strong> ${escapeHtml(c.medications)}</div>` : ''}
+              ${c.medical_conditions ? `<div>• <strong>Antecedentes:</strong> ${escapeHtml(c.medical_conditions)}</div>` : ''}
+            </div>`
+          : ''
+      }
+
+      <div style="background:var(--aqua-mist); border:1px solid var(--aqua-border); border-radius:var(--radius-sm); padding:0.95rem; font-size:0.86rem;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.6rem; flex-wrap:wrap;">
+          <div>
+            <strong>📱 WhatsApp:</strong> ${escapeHtml(c.phone)}
+            ${c.dni ? ` · <strong>DNI:</strong> ${escapeHtml(c.dni)}` : ''}
+            ${c.birthdate ? ` · <strong>🎂 Nac.:</strong> ${escapeHtml(c.birthdate)}` : ''}
+          </div>
+          <button class="btn btn-outline btn-sm" id="modalEditClientFullBtn">✏️ Editar Ficha</button>
+        </div>
+        <div style="display:grid; gap:0.3rem;">
+          <div>
+            ${c.gender ? `<strong>Género:</strong> ${escapeHtml(c.gender)} · ` : ''}
+            ${c.email ? `<strong>Email:</strong> ${escapeHtml(c.email)} · ` : ''}
+            ${c.instagram_handle ? `<strong>Instagram:</strong> ${escapeHtml(c.instagram_handle)}` : ''}
+          </div>
+          ${c.address || c.referral_source || c.emergency_contact ? `<div>${c.address ? `<strong>📍 Dirección:</strong> ${escapeHtml(c.address)} · ` : ''}${c.referral_source ? `<strong>Origen:</strong> ${escapeHtml(c.referral_source)} · ` : ''}${c.emergency_contact ? `<strong>🚑 Emergencia:</strong> ${escapeHtml(c.emergency_contact)}` : ''}</div>` : ''}
+          <hr style="border:none; border-top:1px dashed var(--aqua-border); margin:0.35rem 0;" />
+          <div><strong>🧴 Biotipo piel:</strong> ${escapeHtml(c.skin_type || 'Sin evaluar')} · <strong>☀️ Fototipo:</strong> ${escapeHtml(c.phototype || 'Sin evaluar')}</div>
+          ${c.scalp_hair_type ? `<div><strong>💧 Cuero cabelludo / Cabello:</strong> ${escapeHtml(c.scalp_hair_type)}</div>` : ''}
+          ${c.client_goals ? `<div><strong>🎯 Objetivos:</strong> ${escapeHtml(c.client_goals)}</div>` : ''}
+          ${c.previous_treatments ? `<div><strong>📜 Tratamientos/cirugías previas:</strong> ${escapeHtml(c.previous_treatments)}</div>` : ''}
+          ${c.home_care_routine ? `<div><strong>🏠 Rutina en casa:</strong> ${escapeHtml(c.home_care_routine)}</div>` : ''}
+          ${c.cosmetic_notes ? `<div><strong>📝 Notas:</strong> ${escapeHtml(c.cosmetic_notes)}</div>` : ''}
+          <div style="margin-top:0.35rem; color:var(--aqua-ink);"><strong>💰 Total invertido histórico:</strong> ${formatARS(totalSpent)}</div>
+        </div>
       </div>
 
       <!-- PROGRESO FOTOGRÁFICO PRIVADO -->
@@ -1341,8 +1449,8 @@ async function openClientDetailModal(clientId) {
                     <div style="border:1px solid var(--aqua-border); border-radius:12px; padding:0.75rem; display:flex; gap:0.85rem; align-items:flex-start;">
                       ${
                         pr.signed_url
-                          ? `<img src="${escapeHtml(pr.signed_url)}" alt="Progreso" style="width:76px; height:76px; border-radius:10px; object-fit:cover; border:1px solid var(--aqua-border); flex-shrink:0;" />`
-                          : `<div style="width:76px; height:76px; border-radius:10px; background:var(--aqua-soft); display:flex; align-items:center; justify-content:center; flex-shrink:0;">📋</div>`
+                          ? `<a href="${escapeHtml(pr.signed_url)}" target="_blank" rel="noopener" title="Tocar para ver en tamaño completo"><img src="${escapeHtml(pr.signed_url)}" alt="Progreso" style="width:82px; height:82px; border-radius:10px; object-fit:cover; border:2px solid var(--aqua-pastel); flex-shrink:0;" /></a>`
+                          : `<div style="width:82px; height:82px; border-radius:10px; background:var(--aqua-soft); display:flex; align-items:center; justify-content:center; flex-shrink:0;">📋</div>`
                       }
                       <div style="flex:1; font-size:0.83rem;">
                         <strong>Sesión #${pr.session_number} · ${escapeHtml(pr.treatment_name)}</strong> <small style="color:var(--muted);">(${escapeHtml(pr.session_date)})</small>
@@ -1443,6 +1551,7 @@ async function openClientDetailModal(clientId) {
       </div>
     </div>`;
 
+  $('modalEditClientFullBtn')?.addEventListener('click', () => openClientFormModal(c));
   $('modalAddPackForClient')?.addEventListener('click', () => openNewPackModal(c));
   $('modalAddProgressBtn')?.addEventListener('click', () => openAddProgressModal(c, progress.length + 1));
   $('modalAddConsentBtn')?.addEventListener('click', () => openConsentModal(c));
@@ -1543,7 +1652,7 @@ function openConsentModal(client) {
     `
     <form id="consentForm">
       <div class="form-grid">
-        <div class="form-field"><label>DNI de la clienta *</label><input id="cnDni" class="input-control" required placeholder="Ej: 35.123.456" /></div>
+        <div class="form-field"><label>DNI del cliente *</label><input id="cnDni" class="input-control" required placeholder="Ej: 35.123.456" /></div>
         <div class="form-field"><label>Tratamiento / Tecnología *</label>
           <select id="cnCat" class="input-control">
             <option>HIFU 25D / Morpheus 8</option>
@@ -1569,7 +1678,7 @@ function openConsentModal(client) {
       </div>
       <div class="form-field">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <label>✍️ Firma de la clienta (con el dedo o mouse) *</label>
+          <label>✍️ Firma del cliente (con el dedo o mouse) *</label>
           <button type="button" class="btn btn-ghost btn-sm" id="clearSigBtn">Limpiar firma</button>
         </div>
         <canvas id="sigCanvas" class="sig-canvas" width="560" height="170"></canvas>
@@ -1627,7 +1736,7 @@ function openConsentModal(client) {
   $('consentForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!hasDrawn) {
-      toast('Pedile a la clienta que firme en el recuadro antes de guardar.');
+      toast('Pedile al cliente que firme en el recuadro antes de guardar.');
       return;
     }
     await db.saveClientConsent({
@@ -1814,7 +1923,7 @@ function renderStats() {
       }
     </div>
     <div class="card">
-      <h3 style="margin-top:0; color:var(--aqua-ink);">💌 Clientas para reactivar (+45 días sin venir)</h3>
+      <h3 style="margin-top:0; color:var(--aqua-ink);">💌 Clientes para reactivar (+45 días sin venir)</h3>
       ${
         inactiveClients.length
           ? inactiveClients
@@ -1830,7 +1939,7 @@ function renderStats() {
                   </div>`;
               })
               .join('')
-          : '<p style="color:var(--muted);">A medida que pasen los meses, acá te avisaremos qué clientas hace más de 45 días no reservan.</p>'
+          : '<p style="color:var(--muted);">A medida que pasen los meses, acá te avisaremos qué clientes hace más de 45 días no reservan.</p>'
       }
     </div>
   `;
@@ -2287,7 +2396,7 @@ function renderProducts() {
   if (movWrap) {
     movWrap.innerHTML = state.stockMovements.length
       ? `<table class="data-table">
-          <thead><tr><th>Fecha</th><th>Producto</th><th>Movimiento</th><th>Motivo</th><th>Clienta / Ref</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Producto</th><th>Movimiento</th><th>Motivo</th><th>Cliente / Ref</th></tr></thead>
           <tbody>
             ${state.stockMovements
               .slice(0, 40)
@@ -2430,7 +2539,7 @@ function renderOrders() {
       <thead>
         <tr>
           <th>Código</th>
-          <th>Clienta</th>
+          <th>Cliente</th>
           <th>Productos</th>
           <th>Entrega</th>
           <th>Total / Pago</th>
@@ -2833,11 +2942,11 @@ function renderBranding() {
 
 function openAddReviewModal() {
   openModal(
-    'Agregar Reseña de Clienta',
+    'Agregar Reseña de Cliente',
     `
     <form id="reviewForm">
       <div class="form-grid">
-        <div class="form-field"><label>Nombre de la clienta *</label><input id="rvAutor" class="input-control" required placeholder="Ej: Sofía" /></div>
+        <div class="form-field"><label>Nombre del cliente *</label><input id="rvAutor" class="input-control" required placeholder="Ej: Sofía" /></div>
         <div class="form-field"><label>Tratamiento *</label><input id="rvServicio" class="input-control" required placeholder="Ej: Head Spa Coreano" /></div>
       </div>
       <div class="form-field">

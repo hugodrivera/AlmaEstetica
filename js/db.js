@@ -598,12 +598,25 @@ export const db = {
     const phoneNorm = String(client.phone || '').replace(/\D/g, '');
     const payload = {
       full_name: String(client.full_name || '').trim(),
+      dni: String(client.dni || '').trim(),
       phone: String(client.phone || '').trim(),
       phone_normalized: phoneNorm || uid('tel'),
       email: String(client.email || '').trim(),
       birthdate: String(client.birthdate || '').trim(),
+      gender: String(client.gender || '').trim(),
+      address: String(client.address || '').trim(),
+      instagram_handle: String(client.instagram_handle || '').trim(),
+      referral_source: String(client.referral_source || '').trim(),
+      emergency_contact: String(client.emergency_contact || '').trim(),
       skin_type: String(client.skin_type || '').trim(),
+      phototype: String(client.phototype || '').trim(),
+      scalp_hair_type: String(client.scalp_hair_type || '').trim(),
       allergies: String(client.allergies || '').trim(),
+      medications: String(client.medications || '').trim(),
+      medical_conditions: String(client.medical_conditions || '').trim(),
+      previous_treatments: String(client.previous_treatments || '').trim(),
+      client_goals: String(client.client_goals || '').trim(),
+      home_care_routine: String(client.home_care_routine || '').trim(),
       cosmetic_notes: String(client.cosmetic_notes || '').trim(),
       updated_at: new Date().toISOString()
     };
