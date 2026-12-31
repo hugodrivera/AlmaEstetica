@@ -281,9 +281,20 @@
         <div class="section-header">
           <div>
             <h2>Tienda de Productos, Stock e Historial</h2>
-            <p>Cargá productos con foto, precio, costo, margen, alertas de stock bajo y movimientos de entradas/salidas.</p>
+            <p>Cargá productos con marca, SKU, presentación, foto, precio, costo y alertas de stock bajo.</p>
           </div>
           <button class="btn btn-primary btn-sm" id="addProductBtn">+ Nuevo Producto / Voucher</button>
+        </div>
+        <div class="filter-bar" style="display:flex; gap:0.65rem; flex-wrap:wrap; margin-bottom:1rem;">
+          <input type="search" id="adminProductSearchInput" class="input-control" style="flex:1; min-width:210px;" placeholder="Buscar por nombre, marca, SKU o categoría..." />
+          <select id="adminProductCatFilter" class="input-control" style="max-width:240px;"></select>
+          <select id="adminProductStockFilter" class="input-control" style="max-width:200px;">
+            <option value="ACTIVE">Activos (todos)</option>
+            <option value="IN_STOCK">Con stock disponible</option>
+            <option value="OUT_STOCK">Sin stock (0)</option>
+            <option value="LOW_STOCK">Stock bajo (≤ mín.)</option>
+            <option value="HIDDEN">Ocultos / Inactivos</option>
+          </select>
         </div>
         <div class="table-wrap" id="productsTableWrap" style="margin-bottom:1.5rem;"></div>
         <div class="card">

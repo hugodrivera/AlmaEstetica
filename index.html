@@ -396,11 +396,16 @@
             <button class="btn btn-primary btn-sm" id="openCartFromStore">🛍️ Ver mi carrito (<span id="storeCartCount">0</span>)</button>
           </div>
 
-          <div class="search-bar">
-            <input type="search" id="productSearchInput" class="input-control" placeholder="Buscar productos o vouchers..." />
+          <div class="search-bar" style="display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center;">
+            <input type="search" id="productSearchInput" class="input-control" style="flex:1; min-width:220px;" placeholder="Buscar por producto, marca (Lidherma, Idraet, Alma Skin, Saphirus...) o categoría..." />
+            <label style="display:inline-flex; align-items:center; gap:0.4rem; padding:0.55rem 0.9rem; border-radius:999px; background:var(--white); border:1px solid var(--aqua-border); font-size:0.86rem; font-weight:600; color:var(--aqua-ink); cursor:pointer; white-space:nowrap;">
+              <input type="checkbox" id="storeInStockOnly" /> Solo con stock disponible
+            </label>
           </div>
           <div class="category-pills" id="productCategoryPills"></div>
+          <div id="storeCountHint" style="font-size:0.84rem; color:var(--muted); margin:-0.35rem 0 0.85rem;"></div>
           <div class="grid-3" id="storeProductsGrid"></div>
+          <div id="storeLoadMoreWrap" style="text-align:center; margin-top:1.25rem;"></div>
 
           <div class="card" style="margin-top: 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: var(--gold-soft); border-color: #e7d1ae;">
             <div>

@@ -8,6 +8,9 @@ import {
   formatFullNameInput,
   formatServiceName,
   formatCategoryName,
+  formatBrandName,
+  formatProductName,
+  formatProductFormat,
   normalizeArPhone
 } from './config.js';
 import {
@@ -408,15 +411,23 @@ export const db = {
   },
 
   async saveProduct(prod) {
+    const cleanBrand = formatBrandName(prod.brand || '');
+    const cleanFormat = formatProductFormat(prod.format || '');
+    const autoDesc =
+      String(prod.description || '').trim() ||
+      [cleanBrand ? `Marca: ${cleanBrand}` : '', cleanFormat ? `Presentación: ${cleanFormat}` : ''].filter(Boolean).join(' · ');
     const payload = {
       category: formatCategoryName(prod.category || 'Alma Skin · Facial'),
-      name: String(prod.name || '').trim(),
-      description: String(prod.description || '').trim(),
+      brand: cleanBrand,
+      sku: String(prod.sku || '').trim(),
+      format: cleanFormat,
+      name: prod.is_voucher ? String(prod.name || '').trim() : formatProductName(prod.name || ''),
+      description: autoDesc,
       price: Number(prod.price) || 0,
       compare_price: prod.compare_price ? Number(prod.compare_price) : null,
       cost_price: Number(prod.cost_price ?? 0),
-      min_stock: Number(prod.min_stock ?? 3),
-      stock: Number(prod.stock ?? 0),
+      min_stock: Number(prod.min_stock ?? 2),
+      stock: Math.max(0, Number(prod.stock ?? 0)),
       image_url: prod.image_url || '',
       is_voucher: Boolean(prod.is_voucher),
       featured: Boolean(prod.featured),

@@ -41,6 +41,8 @@ const state = {
   // Store state
   productCategory: 'ALL',
   productSearch: '',
+  productInStockOnly: false,
+  storeVisibleLimit: 24,
   cart: JSON.parse(localStorage.getItem('alma_cart') || '[]'),
   checkoutPayment: 'transferencia',
   checkoutDelivery: 'retiro',
@@ -961,8 +963,22 @@ async function handleBookingSubmit(e) {
 }
 
 // ---------- Store & Cart ----------
+function getProductCategoryIcon(p) {
+  if (p.is_voucher) return '🎁';
+  const c = normalizeSearchText(p.category);
+  if (c.includes('sahumerio') || c.includes('difusor') || c.includes('esfera')) return '🕯️';
+  if (c.includes('protector') || c.includes('solar')) return '☀️';
+  if (c.includes('serum')) return '💧';
+  if (c.includes('colageno') || c.includes('suplemento')) return '💊';
+  if (c.includes('maquillaje') || c.includes('labio')) return '💄';
+  if (c.includes('insumo')) return '🧰';
+  return '🧴';
+}
+
 function renderProductCardHtml(p) {
   const outOfStock = Number(p.stock) <= 0;
+  const icon = getProductCategoryIcon(p);
+  const metaLine = [p.brand, p.format].filter(Boolean).join(' · ');
   return `
     <article class="product-card">
       <div class="product-media ${p.is_voucher ? 'voucher' : ''}">
@@ -970,24 +986,24 @@ function renderProductCardHtml(p) {
           p.image_url
             ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" loading="lazy" />`
             : `<div class="product-placeholder">
-                <span class="icon">${p.is_voucher ? '🎁' : '🧴'}</span>
-                <strong style="font-size:0.86rem;">${escapeHtml(p.is_voucher ? 'ALMA GIFT VOUCHER' : p.category)}</strong>
+                <span class="icon">${icon}</span>
+                <strong style="font-size:0.84rem;">${escapeHtml(p.is_voucher ? 'ALMA GIFT VOUCHER' : p.brand || p.category)}</strong>
               </div>`
         }
         ${p.is_voucher ? '<span class="pill-badge gold">Voucher Regalo</span>' : ''}
         ${p.compare_price && p.compare_price > p.price ? '<span class="pill-badge">Oferta</span>' : ''}
       </div>
       <div class="product-body">
-        <span class="service-cat-tag">${escapeHtml(p.category)}</span>
+        <span class="service-cat-tag">${escapeHtml(p.category)}${p.brand ? ` · ${escapeHtml(p.brand)}` : ''}</span>
         <h3>${escapeHtml(p.name)}</h3>
-        <p class="product-desc">${escapeHtml(p.description || '')}</p>
+        <p class="product-desc">${escapeHtml(metaLine || p.description || '')}</p>
         <div class="price-row">
           <span class="price-current">${formatARS(p.price)}</span>
           ${p.compare_price && p.compare_price > p.price ? `<span class="price-old">${formatARS(p.compare_price)}</span>` : ''}
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
-          <small style="color:${outOfStock ? 'var(--danger)' : 'var(--success)'}; font-weight:700;">
-            ${outOfStock ? 'Sin stock' : `Stock: ${p.stock}`}
+          <small style="color:${outOfStock ? 'var(--muted)' : 'var(--success)'}; font-weight:700;">
+            ${outOfStock ? 'Sin stock (consultar)' : `En stock (${p.stock})`}
           </small>
           <button class="btn btn-primary btn-sm" data-add-cart="${p.id}" ${outOfStock ? 'disabled' : ''}>
             ${outOfStock ? 'Agotado' : '+ Agregar'}
@@ -998,29 +1014,70 @@ function renderProductCardHtml(p) {
 }
 
 function renderStore() {
-  const cats = [...new Set(state.products.map((p) => p.category))].sort();
+  const counts = {};
+  state.products.forEach((p) => {
+    counts[p.category] = (counts[p.category] || 0) + 1;
+  });
+  const cats = Object.keys(counts).sort((a, b) => {
+    if (a === 'Vouchers de Regalo') return -1;
+    if (b === 'Vouchers de Regalo') return 1;
+    return a.localeCompare(b, 'es', { sensitivity: 'base' });
+  });
+
   $('productCategoryPills').innerHTML = [
     `<button class="cat-pill ${state.productCategory === 'ALL' ? 'active' : ''}" data-prod-cat="ALL">Todos (${state.products.length})</button>`,
     ...cats.map(
       (c) =>
-        `<button class="cat-pill ${state.productCategory === c ? 'active' : ''}" data-prod-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`
+        `<button class="cat-pill ${state.productCategory === c ? 'active' : ''}" data-prod-cat="${escapeHtml(c)}">${escapeHtml(c)} (${counts[c]})</button>`
     )
   ].join('');
 
-  const q = state.productSearch.trim().toLowerCase();
-  const filtered = state.products.filter((p) => {
-    if (state.productCategory !== 'ALL' && p.category !== state.productCategory) return false;
-    if (!q) return true;
-    return (
-      p.name.toLowerCase().includes(q) ||
-      p.category.toLowerCase().includes(q) ||
-      (p.description || '').toLowerCase().includes(q)
-    );
-  });
+  const q = normalizeSearchText(state.productSearch);
+  const filtered = state.products
+    .filter((p) => {
+      if (state.productCategory !== 'ALL' && p.category !== state.productCategory) return false;
+      if (state.productInStockOnly && Number(p.stock) <= 0) return false;
+      if (!q) return true;
+      return (
+        normalizeSearchText(p.name).includes(q) ||
+        normalizeSearchText(p.brand || '').includes(q) ||
+        normalizeSearchText(p.category).includes(q) ||
+        normalizeSearchText(p.format || '').includes(q) ||
+        normalizeSearchText(p.sku || '').includes(q) ||
+        normalizeSearchText(p.description || '').includes(q)
+      );
+    })
+    .sort((a, b) => {
+      // Vouchers y productos con stock primero, luego orden alfabético
+      if (Boolean(b.is_voucher) !== Boolean(a.is_voucher)) return b.is_voucher ? 1 : -1;
+      const aIn = Number(a.stock) > 0 ? 1 : 0;
+      const bIn = Number(b.stock) > 0 ? 1 : 0;
+      if (bIn !== aIn) return bIn - aIn;
+      if (Boolean(b.featured) !== Boolean(a.featured)) return b.featured ? 1 : -1;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'es', { sensitivity: 'base' });
+    });
 
-  $('storeProductsGrid').innerHTML = filtered.length
-    ? filtered.map(renderProductCardHtml).join('')
-    : '<div class="card" style="grid-column:1/-1; text-align:center; color:var(--muted);">No se encontraron productos.</div>';
+  const visible = filtered.slice(0, state.storeVisibleLimit);
+  const hint = $('storeCountHint');
+  if (hint) {
+    const inStockCount = filtered.filter((p) => Number(p.stock) > 0).length;
+    hint.innerHTML = filtered.length
+      ? `Mostrando <strong>${visible.length}</strong> de <strong>${filtered.length}</strong> productos (${inStockCount} disponibles en stock ahora)`
+      : '';
+  }
+
+  $('storeProductsGrid').innerHTML = visible.length
+    ? visible.map(renderProductCardHtml).join('')
+    : '<div class="card" style="grid-column:1/-1; text-align:center; color:var(--muted);">No encontramos productos con ese filtro. Probá otra palabra o desactivá "Solo con stock".</div>';
+
+  const loadWrap = $('storeLoadMoreWrap');
+  if (loadWrap) {
+    const remaining = filtered.length - visible.length;
+    loadWrap.innerHTML =
+      remaining > 0
+        ? `<button class="btn btn-outline" id="storeLoadMoreBtn">Ver más productos (${remaining} restantes)</button>`
+        : '';
+  }
 }
 
 function addToCart(productId) {
@@ -1337,6 +1394,13 @@ function bindEvents() {
     const prodCat = e.target.closest('[data-prod-cat]');
     if (prodCat) {
       state.productCategory = prodCat.dataset.prodCat;
+      state.storeVisibleLimit = 24;
+      renderStore();
+      return;
+    }
+
+    if (e.target.closest('#storeLoadMoreBtn')) {
+      state.storeVisibleLimit += 36;
       renderStore();
       return;
     }
@@ -1378,6 +1442,13 @@ function bindEvents() {
 
   $('productSearchInput').addEventListener('input', (e) => {
     state.productSearch = e.target.value;
+    state.storeVisibleLimit = 24;
+    renderStore();
+  });
+
+  $('storeInStockOnly')?.addEventListener('change', (e) => {
+    state.productInStockOnly = e.target.checked;
+    state.storeVisibleLimit = 24;
     renderStore();
   });
 

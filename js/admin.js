@@ -16,7 +16,10 @@ import {
   formatPersonName,
   parsePersonName,
   formatServiceName,
-  formatCategoryName
+  formatCategoryName,
+  formatBrandName,
+  formatProductName,
+  formatProductFormat
 } from './config.js';
 
 const POST_CARE_TEMPLATES = {
@@ -72,6 +75,10 @@ const state = {
   apptViewMode: 'calendar',
   serviceSearch: '',
   serviceCat: 'ALL',
+  productSearch: '',
+  productCat: 'ALL',
+  productStockFilter: 'ACTIVE',
+  productPage: 1,
   clientSearch: '',
   clientPage: 1,
   statsPeriod: 'month',
@@ -2422,22 +2429,81 @@ function openEquipmentModal(eq = null) {
 
 // ---------- PRODUCTS & STOCK MOVEMENTS ----------
 function renderProducts() {
-  $('productsTableWrap').innerHTML = `
+  const activeProds = state.products.filter((p) => p.active !== false);
+  const cats = [...new Set(activeProds.map((p) => p.category))].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+  const catSel = $('adminProductCatFilter');
+  if (catSel) {
+    catSel.innerHTML =
+      `<option value="ALL">Todas las categorías (${activeProds.length})</option>` +
+      cats.map((c) => `<option value="${escapeHtml(c)}" ${state.productCat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+  }
+
+  const q = normalizeSearchText(state.productSearch);
+  const filtered = state.products
+    .filter((p) => {
+      if (state.productStockFilter === 'HIDDEN') {
+        if (p.active !== false) return false;
+      } else {
+        if (p.active === false) return false;
+        if (state.productStockFilter === 'IN_STOCK' && Number(p.stock) <= 0) return false;
+        if (state.productStockFilter === 'OUT_STOCK' && Number(p.stock) > 0) return false;
+        if (state.productStockFilter === 'LOW_STOCK' && (p.is_voucher || Number(p.stock) > Number(p.min_stock ?? 2))) return false;
+      }
+      if (state.productCat !== 'ALL' && p.category !== state.productCat) return false;
+      if (!q) return true;
+      return (
+        normalizeSearchText(p.name).includes(q) ||
+        normalizeSearchText(p.brand || '').includes(q) ||
+        normalizeSearchText(p.sku || '').includes(q) ||
+        normalizeSearchText(p.category).includes(q) ||
+        normalizeSearchText(p.format || '').includes(q)
+      );
+    })
+    .sort((a, b) => {
+      const cCmp = String(a.category || '').localeCompare(String(b.category || ''), 'es', { sensitivity: 'base' });
+      if (cCmp !== 0) return cCmp;
+      const bCmp = String(a.brand || '').localeCompare(String(b.brand || ''), 'es', { sensitivity: 'base' });
+      if (bCmp !== 0) return bCmp;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'es', { sensitivity: 'base' });
+    });
+
+  const PAGE_SIZE = 50;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  state.productPage = Math.min(Math.max(1, Number(state.productPage) || 1), totalPages);
+  const startIdx = (state.productPage - 1) * PAGE_SIZE;
+  const pageRows = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+  const fromNum = filtered.length ? startIdx + 1 : 0;
+  const toNum = Math.min(startIdx + PAGE_SIZE, filtered.length);
+
+  const pagerHtml =
+    totalPages > 1
+      ? `<div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; padding:0.65rem 0.25rem; font-size:0.84rem; color:var(--muted);">
+           <span>Mostrando <strong>${fromNum}–${toNum}</strong> de <strong>${filtered.length}</strong> productos</span>
+           <div style="display:flex; align-items:center; gap:0.4rem;">
+             <button class="btn btn-outline btn-sm" data-prod-page="${state.productPage - 1}" ${state.productPage <= 1 ? 'disabled' : ''}>← Anterior</button>
+             <span style="padding:0 0.45rem; font-weight:700; color:var(--aqua-ink);">Pág. ${state.productPage} / ${totalPages}</span>
+             <button class="btn btn-outline btn-sm" data-prod-page="${state.productPage + 1}" ${state.productPage >= totalPages ? 'disabled' : ''}>Siguiente →</button>
+           </div>
+         </div>`
+      : `<div style="padding:0.45rem 0.25rem; font-size:0.84rem; color:var(--muted);">Mostrando <strong>${filtered.length}</strong> productos</div>`;
+
+  $('productsTableWrap').innerHTML = filtered.length
+    ? `${pagerHtml}
     <table class="data-table">
       <thead>
         <tr>
-          <th>Producto</th>
-          <th>Categoría</th>
+          <th>Producto / Marca</th>
+          <th>Categoría / Presentación</th>
           <th>Precio / Costo</th>
           <th>Stock</th>
-          <th>Tipo</th>
           <th>Acciones</th>
         </tr>
       </thead>
       <tbody>
-        ${state.products
+        ${pageRows
           .map((p) => {
-            const low = !p.is_voucher && Number(p.stock) <= Number(p.min_stock ?? 3);
+            const low = !p.is_voucher && Number(p.stock) > 0 && Number(p.stock) <= Number(p.min_stock ?? 2);
+            const out = !p.is_voucher && Number(p.stock) <= 0;
             const margin = Number(p.price || 0) - Number(p.cost_price || 0);
             return `
             <tr>
@@ -2446,24 +2512,30 @@ function renderProducts() {
                   ${
                     p.image_url
                       ? `<img src="${escapeHtml(p.image_url)}" style="width:42px; height:42px; border-radius:8px; object-fit:cover;" />`
-                      : `<span style="font-size:1.5rem;">${p.is_voucher ? '🎁' : '🧴'}</span>`
+                      : `<span style="font-size:1.45rem;">${p.is_voucher ? '🎁' : '🧴'}</span>`
                   }
                   <div>
                     <strong>${escapeHtml(p.name)}</strong>
-                    <div style="font-size:0.78rem; color:var(--muted);">${escapeHtml((p.description || '').slice(0, 70))}</div>
+                    ${p.featured ? ' <span class="status-badge status-confirmado">Destacado</span>' : ''}
+                    ${p.is_voucher ? ' <span class="status-badge status-pendiente">Voucher</span>' : ''}
+                    <div style="font-size:0.78rem; color:var(--muted);">
+                      ${p.brand ? `<strong>${escapeHtml(p.brand)}</strong>` : ''}${p.brand && p.sku ? ' · ' : ''}${p.sku ? `SKU: ${escapeHtml(p.sku)}` : ''}
+                    </div>
                   </div>
                 </div>
               </td>
-              <td>${escapeHtml(p.category)}</td>
+              <td>
+                <small style="font-weight:700; color:var(--teal);">${escapeHtml(p.category)}</small>
+                ${p.format ? `<br/><small style="color:var(--muted);">${escapeHtml(p.format)}</small>` : ''}
+              </td>
               <td>
                 <strong>${formatARS(p.price)}</strong>
                 ${p.cost_price ? `<br/><small style="color:var(--muted);">Costo: ${formatARS(p.cost_price)} · Gan.: ${formatARS(margin)}</small>` : ''}
               </td>
               <td>
-                <strong style="color:${low ? 'var(--danger)' : 'var(--ink)'};">${p.stock}</strong>
-                ${low ? '<br/><span class="status-badge status-cancelado">Stock bajo</span>' : ''}
+                <strong style="color:${out || low ? 'var(--danger)' : 'var(--ink)'};">${p.stock}</strong>
+                ${out ? '<br/><span class="status-badge status-cancelado">Sin stock</span>' : low ? '<br/><span class="status-badge status-pendiente">Stock bajo</span>' : ''}
               </td>
-              <td>${p.is_voucher ? '<span class="status-badge status-pendiente">Voucher</span>' : '<span class="status-badge status-confirmado">Producto</span>'}</td>
               <td>
                 <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
                   <button class="btn btn-aqua-soft btn-sm" data-stock-prod="${p.id}">± Stock</button>
@@ -2475,7 +2547,9 @@ function renderProducts() {
           })
           .join('')}
       </tbody>
-    </table>`;
+    </table>
+    ${totalPages > 1 ? pagerHtml : ''}`
+    : '<div style="padding:1.75rem; text-align:center; color:var(--muted);">No hay productos que coincidan con este filtro.</div>';
 
   const movWrap = $('stockMovementsWrap');
   if (movWrap) {
@@ -2536,24 +2610,40 @@ function openStockAdjustModal(prod) {
 }
 
 function openProductModal(prod = null) {
+  const existingCats = [...new Set(state.products.filter((x) => x.active !== false).map((x) => x.category))].sort((a, b) => a.localeCompare(b, 'es'));
+  const existingBrands = [...new Set(state.products.map((x) => x.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   openModal(
     prod ? 'Editar Producto' : 'Nuevo Producto / Gift Voucher',
     `
     <form id="productForm">
       <div class="form-grid">
-        <div class="form-field"><label>Categoría *</label><input id="pfCat" class="input-control" value="${escapeHtml(prod?.category || 'Alma Skin · Facial')}" required /></div>
-        <div class="form-field"><label>Stock *</label><input type="number" id="pfStock" class="input-control" value="${prod?.stock ?? 10}" min="0" required /></div>
+        <div class="form-field">
+          <label>Categoría *</label>
+          <input id="pfCat" list="prodCatList" class="input-control" value="${escapeHtml(prod?.category || '')}" required placeholder="Ej: Sérums, Cremas Faciales..." />
+          <datalist id="prodCatList">${existingCats.map((c) => `<option value="${escapeHtml(c)}">`).join('')}</datalist>
+        </div>
+        <div class="form-field">
+          <label>Marca</label>
+          <input id="pfBrand" list="prodBrandList" class="input-control" value="${escapeHtml(prod?.brand || '')}" placeholder="Ej: Lidherma, Idraet, Alma Skin" />
+          <datalist id="prodBrandList">${existingBrands.map((b) => `<option value="${escapeHtml(b)}">`).join('')}</datalist>
+        </div>
       </div>
-      <div class="form-field"><label>Nombre *</label><input id="pfName" class="input-control" value="${escapeHtml(prod?.name || '')}" required /></div>
-      <div class="form-field"><label>Descripción</label><textarea id="pfDesc" class="input-control" rows="2">${escapeHtml(prod?.description || '')}</textarea></div>
+      <div class="form-field"><label>Nombre del producto *</label><input id="pfName" class="input-control" value="${escapeHtml(prod?.name || '')}" required placeholder="Ej: Sérum Vitamina C 15%" /></div>
+      <div id="pfFormatPreview" style="font-size:0.79rem; color:var(--aqua-deep); margin:-0.35rem 0 0.7rem;">✨ Se ordena automáticamente: <strong id="pfFormatPreviewVal">${escapeHtml(prod?.name ? `${formatCategoryName(prod.category)} · ${formatProductName(prod.name)}` : 'Escribí para ver cómo quedará')}</strong></div>
+      <div class="form-grid">
+        <div class="form-field"><label>Presentación / Formato</label><input id="pfFormat" class="input-control" value="${escapeHtml(prod?.format || '')}" placeholder="Ej: 30 ml, 50 g, Caja x4" /></div>
+        <div class="form-field"><label>SKU / Código de barras</label><input id="pfSku" class="input-control" value="${escapeHtml(prod?.sku || '')}" placeholder="Opcional" /></div>
+      </div>
+      <div class="form-field"><label>Descripción</label><textarea id="pfDesc" class="input-control" rows="2" placeholder="Si lo dejás vacío se completa automáticamente con marca y presentación">${escapeHtml(prod?.description || '')}</textarea></div>
       <div class="form-grid">
         <div class="form-field"><label>Precio venta ($ ARS) *</label><input type="number" id="pfPrice" class="input-control" value="${prod?.price ?? 0}" min="0" required /></div>
         <div class="form-field"><label>Precio anterior (tachado, opcional)</label><input type="number" id="pfCompare" class="input-control" value="${prod?.compare_price ?? ''}" min="0" /></div>
       </div>
       <div class="form-grid">
-        <div class="form-field"><label>Costo unitario ($ ARS, para estadísticas)</label><input type="number" id="pfCost" class="input-control" value="${prod?.cost_price ?? 0}" min="0" /></div>
-        <div class="form-field"><label>Alerta de stock mínimo</label><input type="number" id="pfMinStock" class="input-control" value="${prod?.min_stock ?? 3}" min="0" /></div>
+        <div class="form-field"><label>Costo unitario ($ ARS)</label><input type="number" id="pfCost" class="input-control" value="${prod?.cost_price ?? 0}" min="0" /></div>
+        <div class="form-field"><label>Stock actual *</label><input type="number" id="pfStock" class="input-control" value="${prod?.stock ?? 1}" min="0" required /></div>
       </div>
+      <div class="form-field"><label>Alerta de stock mínimo</label><input type="number" id="pfMinStock" class="input-control" value="${prod?.min_stock ?? 2}" min="0" /></div>
       <div class="form-field">
         <label>Foto del producto</label>
         <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
@@ -2571,6 +2661,16 @@ function openProductModal(prod = null) {
       <button type="submit" class="btn btn-primary btn-block">Guardar Producto</button>
     </form>`
   );
+
+  const updateProdPreview = () => {
+    const c = formatCategoryName($('pfCat').value);
+    const b = formatBrandName($('pfBrand').value);
+    const n = $('pfVoucher').checked ? $('pfName').value.trim() : formatProductName($('pfName').value);
+    const f = formatProductFormat($('pfFormat').value);
+    $('pfFormatPreviewVal').textContent = n ? [c, b, n, f].filter(Boolean).join(' · ') : 'Escribí para ver cómo quedará';
+  };
+  ['pfCat', 'pfBrand', 'pfName', 'pfFormat'].forEach((id) => $(id)?.addEventListener('input', updateProdPreview));
+  $('pfVoucher')?.addEventListener('change', updateProdPreview);
 
   $('pfFile')?.addEventListener('change', (e) => {
     const f = e.target.files[0];
@@ -2594,12 +2694,15 @@ function openProductModal(prod = null) {
     await db.saveProduct({
       id: prod?.id,
       category: $('pfCat').value.trim(),
+      brand: $('pfBrand').value.trim(),
+      sku: $('pfSku').value.trim(),
+      format: $('pfFormat').value.trim(),
       name: $('pfName').value.trim(),
       description: $('pfDesc').value.trim(),
       price: Number($('pfPrice').value),
       compare_price: $('pfCompare').value ? Number($('pfCompare').value) : null,
       cost_price: Number($('pfCost')?.value) || 0,
-      min_stock: Number($('pfMinStock')?.value) || 3,
+      min_stock: Number($('pfMinStock')?.value) || 2,
       stock: Number($('pfStock').value),
       image_url: imgUrl,
       is_voucher: $('pfVoucher').checked,
@@ -3162,6 +3265,21 @@ function bindAdminEvents() {
   $('openBulkPriceBtn').addEventListener('click', openBulkPriceModal);
   $('addEquipmentBtn')?.addEventListener('click', () => openEquipmentModal());
   $('addProductBtn').addEventListener('click', () => openProductModal());
+  $('adminProductSearchInput')?.addEventListener('input', (e) => {
+    state.productSearch = e.target.value;
+    state.productPage = 1;
+    renderProducts();
+  });
+  $('adminProductCatFilter')?.addEventListener('change', (e) => {
+    state.productCat = e.target.value;
+    state.productPage = 1;
+    renderProducts();
+  });
+  $('adminProductStockFilter')?.addEventListener('change', (e) => {
+    state.productStockFilter = e.target.value;
+    state.productPage = 1;
+    renderProducts();
+  });
   $('addProfBtn').addEventListener('click', () => openProfModal());
   $('addClientBtn')?.addEventListener('click', () => openClientFormModal());
   $('addPackGlobalBtn')?.addEventListener('click', () => openNewPackModal());
@@ -3520,6 +3638,13 @@ function bindAdminEvents() {
         toast('Equipo eliminado');
         await refreshAll();
       }
+      return;
+    }
+    const prodPageBtn = e.target.closest('[data-prod-page]');
+    if (prodPageBtn && !prodPageBtn.disabled) {
+      state.productPage = Number(prodPageBtn.dataset.prodPage) || 1;
+      renderProducts();
+      $('productsTableWrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     const editProd = e.target.closest('[data-edit-prod]');

@@ -297,3 +297,177 @@ export function formatServiceName(raw) {
   }
   return out.join('').replace(/\s+/g, ' ').trim();
 }
+
+const KNOWN_BRANDS = {
+  'tierra sagrada': 'Tierra Sagrada',
+  sueltos: 'Sueltos',
+  sphirus: 'Saphirus',
+  saphyrus: 'Saphirus',
+  saphirus: 'Saphirus',
+  'sagrada madre': 'Sagrada Madre',
+  'sacred scents': 'Sacred Scents',
+  ambar: 'Ámbar',
+  lidherma: 'Lidherma',
+  idraet: 'Idraet',
+  'amiin by idraet': 'Amiin by Idraet',
+  'la roche-posay': 'La Roche-Posay',
+  'the ordinary.': 'The Ordinary',
+  'the ordinary': 'The Ordinary',
+  'alma skin': 'Alma Skin',
+  medicube: 'Medicube',
+  exel: 'Exel',
+  novamed: 'Novamed',
+  'cera ve': 'CeraVe',
+  cerave: 'CeraVe',
+  depimiel: 'Depimiel',
+  isdin: 'ISDIN',
+  vichy: 'Vichy',
+  eucerin: 'Eucerin',
+  kiki: 'Kiki',
+  artistry: 'Artistry',
+  'doc glove': 'Doc Glove',
+  'beauty now': 'Beauty Now',
+  icono: 'Ícono',
+  suvanza: 'Suvanza',
+  'alma beauty': 'Alma Beauty',
+  'alma estetica': 'Alma Estética',
+  eloise: 'Eloise',
+  revlon: 'Revlon',
+  maybelline: 'Maybelline',
+  ktex: 'Ktex'
+};
+
+const PRODUCT_WORD_FIXES = {
+  '4d': '4D',
+  b3: 'B3',
+  b5: 'B5',
+  'b5+': 'B5+',
+  b12: 'B12',
+  'b12+': 'B12+',
+  'n12+': 'B12+',
+  q10: 'Q10',
+  uv: 'UV',
+  uvmune: 'UVmune',
+  pdrn: 'PDRN',
+  nad: 'NAD',
+  isdin: 'ISDIN',
+  fps: 'FPS',
+  spf: 'SPF',
+  'a+': 'A+',
+  '50+': '50+',
+  c: 'C',
+  e: 'E',
+  m: 'M',
+  s: 'S',
+  insienso: 'Incienso',
+  incienso: 'Incienso',
+  sadalo: 'Sándalo',
+  sandalo: 'Sándalo',
+  indu: 'Hindú',
+  hindu: 'Hindú',
+  limon: 'Limón',
+  energia: 'Energía',
+  chacras: 'Chakras',
+  arruda: 'Ruda',
+  ambar: 'Ámbar',
+  rocio: 'Rocío',
+  hiervas: 'Hierbas',
+  jjoba: 'Jojoba',
+  roship: 'Rosehip',
+  reverastrol: 'Resveratrol',
+  glycolyc: 'Glycolic',
+  hidrating: 'Hydrating',
+  photosging: 'Photoaging',
+  contro: 'Control',
+  nutricion: 'Nutrición',
+  jabon: 'Jabón',
+  liquido: 'Líquido',
+  emulsion: 'Emulsión',
+  tonico: 'Tónico',
+  karite: 'Karité',
+  hialuronico: 'Hialurónico',
+  acido: 'Ácido',
+  salicilico: 'Salicílico',
+  glicolico: 'Glicólico',
+  colageno: 'Colágeno',
+  cabsula: 'Cápsulas',
+  cabsulas: 'Cápsulas',
+  curcuma: 'Cúrcuma',
+  magnecio: 'Magnesio',
+  mascara: 'Máscara',
+  boul: 'Bowl',
+  tolla: 'Toalla',
+  bicha: 'Vincha',
+  orsi: 'Ursi',
+  serum: 'Sérum',
+  vitamina: 'Vitamina',
+  cerave: 'CeraVe',
+  'reti-c': 'Reti-C',
+  'ferulic-c': 'Ferulic-C',
+  'gel-crema': 'Gel-Crema',
+  'niacinamide+': 'Niacinamide+',
+  'collagen+': 'Collagen+',
+  'exosome+': 'Exosome+'
+};
+
+export function formatBrandName(raw) {
+  const s = cleanSpaces(raw);
+  if (!s) return '';
+  const key = normalizeSearchText(s);
+  if (KNOWN_BRANDS[key]) return KNOWN_BRANDS[key];
+  return titleCaseEs(s);
+}
+
+export function formatProductFormat(raw) {
+  const s = cleanSpaces(raw);
+  if (!s) return '';
+  if (/^\d+\s*mlg$/i.test(s)) return s.replace(/\s*mlg$/i, ' ml');
+  if (/^\d+(?:[.,]\d+)?\s*ml$/i.test(s)) return s.replace(/\s*ml$/i, ' ml');
+  if (/^\d+(?:[.,]\d+)?\s*g$/i.test(s)) return s.replace(/\s*g$/i, ' g');
+  if (/^\d+\s*u$/i.test(s)) return s.replace(/\s*u$/i, ' unidades');
+  if (/^\d+\s*unidades$/i.test(s)) return s.replace(/\s*unidades$/i, ' unidades');
+  if (/^1\s*unidad$/i.test(s) || /^unidad$/i.test(s)) return '1 unidad';
+  if (/^caja\s*x\s*\d+$/i.test(s)) return s.replace(/^caja\s*x\s*(\d+)$/i, 'Caja x$1');
+  return titleCaseEs(s);
+}
+
+export function formatProductName(raw) {
+  let s = cleanSpaces(raw);
+  if (!s) return '';
+  s = s
+    .replace(/\s*\+\s*(?=\w)/g, ' + ')
+    .replace(/\b([A-Za-z0-9]+)\s*\+(?=\s|$)/g, '$1+')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .replace(/([A-Za-zÁÉÍÓÚÑáéíóúñ0-9])\(/g, '$1 (')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const tokens = s.split(/(\s+|[,()&:\/—])/);
+  const out = [];
+  let wordIdx = 0;
+
+  for (const tok of tokens) {
+    if (!tok || /^(\s+|[,()&:\/—])$/.test(tok)) {
+      out.push(tok);
+      continue;
+    }
+    if (tok === '+') {
+      out.push('+');
+      continue;
+    }
+    const low = tok.toLowerCase();
+    const prevNonSpace = [...out].reverse().find((t) => t && !/^\s+$/.test(t)) || '';
+    if (/^x\d+$/i.test(low)) {
+      out.push(low);
+    } else if (PRODUCT_WORD_FIXES[low]) {
+      out.push(PRODUCT_WORD_FIXES[low]);
+    } else if (wordIdx > 0 && ES_LOWER_WORDS.has(low) && prevNonSpace !== '(' && prevNonSpace !== '—') {
+      out.push(low);
+    } else {
+      out.push(low.charAt(0).toUpperCase() + low.slice(1));
+    }
+    wordIdx += 1;
+  }
+  return out.join('').replace(/\s+/g, ' ').trim();
+}
