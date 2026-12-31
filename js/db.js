@@ -1142,7 +1142,9 @@ export const db = {
 
   async saveStaffUser(u) {
     const payload = {
+      id: u.id || undefined,
       email: String(u.email || '').trim().toLowerCase(),
+      password: String(u.password || '').trim(),
       full_name: String(u.full_name || '').trim(),
       role: u.role || 'staff',
       professional_id: u.professional_id || null,
@@ -1152,19 +1154,28 @@ export const db = {
       active: u.active !== false
     };
     if (this.isCloud()) {
-      if (u.id) {
-        const { data, error } = await supabaseClient.from('staff_users').update(payload).eq('id', u.id).select().single();
-        if (error) throw new Error(error.message);
-        return data;
+      const { data: sessData } = await supabaseClient.auth.getSession();
+      const accessToken = sessData?.session?.access_token;
+      const { url, anonKey } = getCloudConfig();
+      const resp = await fetch(`${url}/functions/v1/manage-staff-auth`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: anonKey,
+          Authorization: `Bearer ${accessToken}`
+        },
+        body: JSON.stringify(payload)
+      });
+      const json = await resp.json();
+      if (!resp.ok || json.error) {
+        throw new Error(json.error || 'No se pudo guardar el usuario y contraseña.');
       }
-      const { data, error } = await supabaseClient.from('staff_users').upsert(payload, { onConflict: 'email' }).select().single();
-      if (error) throw new Error(error.message);
-      return data;
+      return json;
     }
     const list = readLocal('alma_v1_staff_users', []);
     list.push({ id: uid('stf'), ...payload });
     writeLocal('alma_v1_staff_users', list);
-    return payload;
+    return { ok: true, authStatus: 'created', user: payload };
   },
 
   async deleteStaffUser(id) {

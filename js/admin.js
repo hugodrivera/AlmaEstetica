@@ -691,17 +691,22 @@ function renderTeamControl() {
 
 function openStaffUserModal(user = null) {
   openModal(
-    user ? `Editar Acceso: ${user.full_name}` : 'Agregar Empleada / Asignar Rol',
+    user ? `Editar Acceso: ${user.full_name}` : 'Crear Acceso para Empleada / Equipo',
     `
     <form id="staffUserForm">
       <div class="form-grid">
         <div class="form-field"><label>Nombre completo *</label><input id="suName" class="input-control" value="${escapeHtml(user?.full_name || '')}" required placeholder="Ej: Alis" /></div>
-        <div class="form-field"><label>Email de ingreso (Supabase Auth) *</label><input type="email" id="suEmail" class="input-control" value="${escapeHtml(user?.email || '')}" required placeholder="alis@almaestetica.com" /></div>
+        <div class="form-field"><label>Email de ingreso *</label><input type="email" id="suEmail" class="input-control" value="${escapeHtml(user?.email || '')}" required placeholder="alis@almaestetica.com" /></div>
+      </div>
+      <div class="form-field">
+        <label>${user ? 'Nueva contraseña (opcional — completá para crear/cambiar clave)' : 'Contraseña de acceso (mínimo 6 caracteres) *'}</label>
+        <input type="text" id="suPassword" class="input-control" ${user ? '' : 'required'} minlength="6" placeholder="${user ? 'Dejar vacío si ya tiene clave, o escribí una nueva (ej: alma2026)' : 'Ej: alma2026'}" />
+        <small style="color:var(--muted);">Se crea automáticamente el acceso en el sistema: tu empleada podrá entrar al instante a <strong>almaestetica.vercel.app/admin.html</strong> con este email y contraseña.</small>
       </div>
       <div class="form-grid">
         <div class="form-field"><label>Rol / Permisos *</label>
           <select id="suRole" class="input-control">
-            <option value="staff" ${user?.role === 'staff' ? 'selected' : ''}>👩‍⚕️ Empleada (solo su agenda, fichas, fichaje, checklist)</option>
+            <option value="staff" ${user?.role === 'staff' ? 'selected' : ''}>👩‍⚕️ Profesional / Empleada (solo su agenda, fichas, fichaje, checklist)</option>
             <option value="reception" ${user?.role === 'reception' ? 'selected' : ''}>📋 Recepción (agenda completa, clientes, pedidos, sin caja)</option>
             <option value="owner" ${user?.role === 'owner' ? 'selected' : ''}>👑 Dueño / Admin (acceso total a caja, gastos y precios)</option>
           </select>
@@ -717,29 +722,44 @@ function openStaffUserModal(user = null) {
         <div class="form-field"><label>Meta mensual de turnos</label><input type="number" id="suGoalTurns" class="input-control" value="${user?.monthly_turns_goal ?? 30}" min="0" /></div>
         <div class="form-field"><label>Meta mensual de facturación ($ ARS, opcional)</label><input type="number" id="suGoalRev" class="input-control" value="${user?.monthly_revenue_goal ?? 0}" min="0" /></div>
       </div>
-      <p style="font-size:0.8rem; color:var(--muted); margin-top:0;">Recordá crear también este mismo email y contraseña en <strong>Supabase → Authentication → Users</strong> para que pueda iniciar sesión.</p>
-      <button type="submit" class="btn btn-primary btn-block">Guardar Usuario y Rol ✓</button>
+      <button type="submit" class="btn btn-primary btn-block" id="suSubmitBtn">Guardar y Crear Acceso ✓</button>
     </form>`
   );
 
   $('staffUserForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const profId = $('suProf').value || null;
-    const prof = state.professionals.find((p) => p.id === profId);
-    await db.saveStaffUser({
-      id: user?.id,
-      full_name: $('suName').value.trim(),
-      email: $('suEmail').value.trim().toLowerCase(),
-      role: $('suRole').value,
-      professional_id: profId,
-      professional_name: prof ? prof.name : '',
-      monthly_turns_goal: Number($('suGoalTurns').value) || 0,
-      monthly_revenue_goal: Number($('suGoalRev').value) || 0,
-      active: true
-    });
-    closeModal();
-    toast('Rol y metas del equipo guardados ✓');
-    await refreshAll();
+    const btn = $('suSubmitBtn');
+    btn.disabled = true;
+    btn.textContent = 'Creando acceso...';
+    try {
+      const profId = $('suProf').value || null;
+      const prof = state.professionals.find((p) => p.id === profId);
+      const res = await db.saveStaffUser({
+        id: user?.id,
+        full_name: $('suName').value.trim(),
+        email: $('suEmail').value.trim().toLowerCase(),
+        password: $('suPassword').value.trim(),
+        role: $('suRole').value,
+        professional_id: profId,
+        professional_name: prof ? prof.name : '',
+        monthly_turns_goal: Number($('suGoalTurns').value) || 0,
+        monthly_revenue_goal: Number($('suGoalRev').value) || 0,
+        active: true
+      });
+      closeModal();
+      if (res?.authStatus === 'created') {
+        toast('✅ Acceso creado: ya puede iniciar sesión en /admin.html con ese email y contraseña');
+      } else if (res?.authStatus === 'password_updated') {
+        toast('✅ Contraseña y rol actualizados: ya puede iniciar sesión');
+      } else {
+        toast('Rol y metas actualizados ✓');
+      }
+      await refreshAll();
+    } catch (err) {
+      toast('Error: ' + err.message);
+      btn.disabled = false;
+      btn.textContent = 'Guardar y Crear Acceso ✓';
+    }
   });
 }
 
